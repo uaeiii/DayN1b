@@ -12,8 +12,11 @@ using System.Windows.Threading;
 using System.Web.Script.Serialization;
 using Forms = System.Windows.Forms;
 
-[assembly:System.Reflection.AssemblyVersion("1.3.0.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("1.3.0")]
+[assembly:System.Reflection.AssemblyTitle("DayN1b")]
+[assembly:System.Reflection.AssemblyProduct("DayN1b")]
+[assembly:System.Reflection.AssemblyCopyright("Copyright (c) 2026 uaeiii")]
+[assembly:System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("2.0.0")]
 public class Todo {
     public string Text = "";
     public bool Done;
@@ -32,7 +35,7 @@ public class Data {
     public int Mods=3, KeyCode=32;
 }
 
-class DeskDot {
+class DayN1b {
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x,int y,int w,int h,uint flags);
     [StructLayout(LayoutKind.Sequential)]
     struct Pos { public IntPtr hwnd, after; public int x,y,w,h; public uint flags; }
@@ -49,7 +52,7 @@ class DeskDot {
         return IntPtr.Zero;
     }
     Window Surface(int w,int h) {
-        var win=new Window{Title="DeskDot",Width=w,Height=h,WindowStyle=WindowStyle.None,
+        var win=new Window{Title="DayN1b",Width=w,Height=h,WindowStyle=WindowStyle.None,
             AllowsTransparency=true,Background=Brushes.Transparent,ResizeMode=ResizeMode.NoResize,
             ShowActivated=false, ShowInTaskbar=false,FontFamily=new FontFamily("Microsoft YaHei UI"),
             FontSize=14,Foreground=Ink,UseLayoutRounding=true};
@@ -64,8 +67,10 @@ class DeskDot {
     static Brush Ink=ColorOf("#192D36"), Teal=ColorOf("#007D71"), Muted=ColorOf("#667B84"), Mist=ColorOf("#EDF4F4");
     Window dot, panel;
     bool front=true;
-    DeskDot(){dot=Surface(54,54);panel=Surface(380,446);}
-    TextBlock badge=Label("",19), status=Label("",12);
+    const int Diameter=80;
+    DayN1b(){dot=Surface(Diameter,Diameter);panel=Surface(380,446);}
+    ClockFace face=new ClockFace();
+    TextBlock status=Label("",12);
     StackPanel tabs=new StackPanel{Orientation=Orientation.Horizontal}, rows=new StackPanel();
     ScrollViewer strip=new ScrollViewer(), list=new ScrollViewer();
     TextBox name=Field(""), note=Field(""), input=Field("");
@@ -118,8 +123,6 @@ class DeskDot {
         } catch(Exception e) {status.Text="保存失败";status.ToolTip=e.Message;save.Interval=TimeSpan.FromSeconds(5);save.Start();}
     }
     void Count() {
-        int n=data.Tabs.Sum(s=>s.Items.Count(i=>!i.Done));
-        badge.Text=n==0?"✓":n>99?"99+":n.ToString();
         status.Text=Current.Items.Count(i=>i.Done)+" / "+Current.Items.Count+" 已完成";
     }
     void ShowTabs() {
@@ -216,8 +219,8 @@ class DeskDot {
         list.Margin=new Thickness(0,6,0,0);body.Children.Add(list);
         panel.PreviewKeyDown+=delegate{lastKey=DateTime.UtcNow;};panel.KeyDown+=(s,e)=>{if(e.Key==Key.Escape)panel.Hide();};
         panel.Closing+=(s,e)=>{if(!quitting){e.Cancel=true;panel.Hide();}};
-        badge.Foreground=Brushes.White;badge.FontWeight=FontWeights.Bold;badge.HorizontalAlignment=HorizontalAlignment.Center;
-        var orb=Box(badge,new LinearGradientBrush(Color.FromRgb(27,192,164),Color.FromRgb(0,96,107),60),27,0);
+        face.Update(DateTime.Now);
+        var orb=Box(face,new LinearGradientBrush(Color.FromRgb(19,166,147),Color.FromRgb(0,82,96),60),Diameter/2,0);
         orb.BorderThickness=new Thickness(2);orb.BorderBrush=Brushes.White;
         ball=orb;
         dot.Content=ball;dot.Cursor=Cursors.Hand;
@@ -287,11 +290,11 @@ class DeskDot {
     void Settings() {
         if(dialog)return;
         dialog=true;panel.Hide();Reveal();
-        var win=new Window{Title="DeskDot  ·  设置",Width=330,SizeToContent=SizeToContent.Height,
+        var win=new Window{Title="DayN1b  ·  设置",Width=330,SizeToContent=SizeToContent.Height,
             WindowStyle=WindowStyle.ToolWindow,ResizeMode=ResizeMode.NoResize,Topmost=true,
             ShowInTaskbar=false,FontFamily=dot.FontFamily,FontSize=14,Foreground=Ink};
         var a=Area();
-        win.Left=Clamp(dot.Left+64+330<=a.Right?dot.Left+64:dot.Left-340,a.Left,a.Right-330);
+        win.Left=Clamp(dot.Left+Diameter+340<=a.Right?dot.Left+Diameter+10:dot.Left-340,a.Left,a.Right-330);
         win.Top=Clamp(dot.Top-20,a.Top,a.Bottom-350);
         var stack=new StackPanel{Margin=new Thickness(22,16,22,18)};
         win.Content=stack;
@@ -323,7 +326,7 @@ class DeskDot {
             if(!Bind(mods,KeyInterop.VirtualKeyFromKey(k))){tip.Text="快捷键已被占用，请换一个";return;}
             recording=false;key.Content=Shortcut();tip.Text="已保存新快捷键";
         };
-        var exit=Btn("退出 DeskDot","保存并退出",delegate{win.Close();Quit();});
+        var exit=Btn("退出 DayN1b","保存并退出",delegate{win.Close();Quit();});
         exit.Foreground=Brushes.Firebrick;
         var done=Btn("完成","保存并关闭",delegate{win.Close();});
         done.Background=Teal;done.Foreground=Brushes.White;done.Width=78;
@@ -374,7 +377,7 @@ class DeskDot {
     void Quit(){quitting=true;Flush();Application.Current.Shutdown();}
     Point CursorPoint(){var p=Forms.Cursor.Position;return new Point(p.X/scale,p.Y/scale);}
     Rect Area() {
-        var a=Forms.Screen.FromPoint(new System.Drawing.Point((int)((dot.Left+27)*scale),(int)((dot.Top+27)*scale))).WorkingArea;
+        var a=Forms.Screen.FromPoint(new System.Drawing.Point((int)((dot.Left+Diameter/2)*scale),(int)((dot.Top+Diameter/2)*scale))).WorkingArea;
         return new Rect(a.X/scale,a.Y/scale,a.Width/scale,a.Height/scale);
     }
     static double Clamp(double x,double min,double max){return Math.Max(min,Math.Min(max,x));}
@@ -382,6 +385,29 @@ class DeskDot {
         if(snap && x-lo<=48)return lo;
         if(snap && hi-x<=48)return hi;
         return Clamp(x,lo,hi);
+    }
+    class ClockFace : FrameworkElement {
+        DateTime displayed;
+        public string DateLine,TimeLine;
+        public void Update(DateTime now){
+            if(displayed.Ticks/TimeSpan.TicksPerMinute==now.Ticks/TimeSpan.TicksPerMinute)return;
+            displayed=now;
+            DateLine=now.ToString("yyyy.MM.dd",System.Globalization.CultureInfo.InvariantCulture);
+            TimeLine=now.ToString("HH:mm",System.Globalization.CultureInfo.InvariantCulture);
+            InvalidateVisual();
+        }
+        protected override void OnRender(DrawingContext dc){
+            Paint(dc,new Point(ActualWidth/2,ActualHeight/2),1,VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        }
+        public void Paint(DrawingContext dc,Point center,double size,double dpi){
+            for(int i=0;i<2;i++){
+                var line=new FormattedText(i==0?DateLine:TimeLine,System.Globalization.CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight,new Typeface(new FontFamily("Segoe UI"),FontStyles.Normal,
+                    i==0?FontWeights.SemiBold:FontWeights.Bold,FontStretches.Normal),
+                    (i==0?11.5:22)*size,Brushes.White,dpi);
+                dc.DrawText(line,new Point(center.X-line.Width/2,center.Y+(i==0?-11:8)*size-line.Height/2));
+            }
+        }
     }
     // Each row traces half the outline, from the screen edge to the outer tip.
     // Mirroring the four cubic segments keeps the neck smooth in all orientations.
@@ -398,12 +424,16 @@ class DeskDot {
         };
         public Dock Side;
         public double Phase;
-        public string Caption;
+        public ClockFace Face;
         Point Map(double x,double y) {
-            if(Side==Dock.Left)return new Point(x,27+y);
-            if(Side==Dock.Right)return new Point(54-x,27+y);
-            if(Side==Dock.Top)return new Point(27+y,x);
-            return new Point(27+y,54-x);
+            double growth=Clamp(Phase/.66,0,1);
+            double scale=1+(Diameter-54)*growth/52;
+            x=1+(x-1)*scale;
+            y=Diameter/2+y*scale;
+            if(Side==Dock.Left)return new Point(x,y);
+            if(Side==Dock.Right)return new Point(Diameter-x,y);
+            if(Side==Dock.Top)return new Point(y,x);
+            return new Point(y,Diameter-x);
         }
         static Color Mix(Color a,Color b,double t){
             return Color.FromArgb((byte)(a.A+(b.A-a.A)*t),(byte)(a.R+(b.R-a.R)*t),
@@ -425,20 +455,17 @@ class DeskDot {
                     g.BezierTo(Map(f[j+2],f[j+3]),Map(f[j],f[j+1]),Map(f[j==1?0:j-2],j==1?0:f[j-1]),true,true);
             }
             double blend=Clamp((Phase-.04)/.62,0,1);
-            var fill=new LinearGradientBrush(Mix(Color.FromRgb(131,218,255),Color.FromRgb(27,192,164),blend),
-                Mix(Color.FromRgb(39,140,242),Color.FromRgb(0,96,107),blend),
+            var fill=new LinearGradientBrush(Mix(Color.FromRgb(131,218,255),Color.FromRgb(19,166,147),blend),
+                Mix(Color.FromRgb(39,140,242),Color.FromRgb(0,82,96),blend),
                 (Side==Dock.Left||Side==Dock.Right?90:0)*(1-blend)+60*blend);
             var stroke=new SolidColorBrush(Mix(Color.FromArgb(194,44,60,71),Colors.White,blend));
-            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(1,0,0,0)),null,new Rect(0,0,54,54));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(1,0,0,0)),null,new Rect(0,0,Diameter,Diameter));
             dc.DrawGeometry(fill,new Pen(stroke,1.5+.5*blend),shape);
-            double alpha=Clamp((Phase-.38)/.3,0,1);
+            double alpha=Clamp((Phase-.47)/.32,0,1);
             if(alpha>0){
-                var label=new FormattedText(Caption,System.Globalization.CultureInfo.CurrentCulture,
-                    FlowDirection.LeftToRight,new Typeface(new FontFamily("Microsoft YaHei UI"),FontStyles.Normal,FontWeights.Bold,FontStretches.Normal),
-                    19*(.65+.35*alpha),Brushes.White,VisualTreeHelper.GetDpi(this).PixelsPerDip);
-                var center=Map(f[11]+(f[23]-f[11])*(1-alpha)*.42,0);
+                var center=Map((f[0]+f[23])/2+7*(1-alpha),0);
                 dc.PushOpacity(alpha);
-                dc.DrawText(label,new Point(center.X-label.Width/2,center.Y-label.Height/2));
+                Face.Paint(dc,center,.48+.52*alpha,VisualTreeHelper.GetDpi(this).PixelsPerDip);
                 dc.Pop();
             }
         }
@@ -461,7 +488,7 @@ class DeskDot {
         if(previewTest||Math.Abs(goal-from)<.001){
             FinishAnimation();return;
         }
-        motion=new EdgeMotion{Side=docked.Value,Caption=badge.Text,Phase=from};
+        motion=new EdgeMotion{Side=docked.Value,Face=face,Phase=from};
         dot.Content=motion;
         clock.Start();
         CompositionTarget.Rendering+=Step;
@@ -521,7 +548,7 @@ class DeskDot {
         if(comingFromEdge)Animate(true);
         var a=Area();
         panel.Width=Math.Min(data.Width,a.Width);panel.Height=Math.Min(data.Height,a.Height);
-        panel.Left=Clamp(dot.Left+64+panel.Width<=a.Right?dot.Left+64:dot.Left-panel.Width-10,a.Left,a.Right-panel.Width);
+        panel.Left=Clamp(dot.Left+Diameter+10+panel.Width<=a.Right?dot.Left+Diameter+10:dot.Left-panel.Width-10,a.Left,a.Right-panel.Width);
         panel.Top=Clamp(dot.Top-16,a.Top,a.Bottom-panel.Height);
         leave=DateTime.UtcNow;
         var card=(FrameworkElement)panel.Content;
@@ -539,7 +566,7 @@ class DeskDot {
         panel.Show();ShowTabs();RaiseDot();
     }
     void Reset(){
-        dot.Left=SystemParameters.WorkArea.Right-82;dot.Top=SystemParameters.WorkArea.Top+100;
+        dot.Left=SystemParameters.WorkArea.Right-Diameter-28;dot.Top=SystemParameters.WorkArea.Top+100;
         Place(false);
     }
     void Init(string path) {
@@ -551,20 +578,43 @@ class DeskDot {
         scale=src.CompositionTarget.TransformToDevice.M11;
         if(data.Placed){dot.Left=data.X;dot.Top=data.Y;Place(false);}else Reset();
     }
+    static string DataPath(string root){
+        var dir=Path.Combine(root,"DayN1b");
+        Directory.CreateDirectory(dir);
+        var dest=Path.Combine(dir,"lists.json");
+        var old=Path.Combine(root,"DeskDot","lists.json");
+        if(!File.Exists(dest) && File.Exists(old)){
+            var temp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".tmp");
+            File.Copy(old,temp);
+            File.Move(temp,dest);
+        }
+        return dest;
+    }
+    static string LicenseText(){
+        using(var reader=new StreamReader(typeof(DayN1b).Assembly.GetManifestResourceStream("DayN1b.LICENSE")))
+            return reader.ReadToEnd();
+    }
     void Run(){
-        var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskDot");
-        Directory.CreateDirectory(dir);Init(Path.Combine(dir,"lists.json"));
+        Init(DataPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
         if(!Bind(data.Mods,data.KeyCode))
-            MessageBox.Show("快捷键已被占用。请右键悬浮球，在设置里更换快捷键。","DeskDot");
-        tray=new Forms.NotifyIcon{Text="DeskDot · 桌面清单",Icon=System.Drawing.SystemIcons.Application,Visible=true};
+            MessageBox.Show("快捷键已被占用。请右键悬浮球，在设置里更换快捷键。","DayN1b");
+        var icon=System.Drawing.Icon.ExtractAssociatedIcon(typeof(DayN1b).Assembly.Location);
+        tray=new Forms.NotifyIcon{Text="DayN1b · 桌面清单",Icon=icon,Visible=true};
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("设置",null,delegate{Settings();});
+        menu.Items.Add("DayN1b 2.0.0 · 许可证",null,delegate{
+            var viewer=new Window{Title="DayN1b · MITNC-1.0",Width=680,Height=510,WindowStartupLocation=WindowStartupLocation.CenterScreen};
+            viewer.Content=new TextBox{Text=LicenseText(),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,
+                Padding=new Thickness(16),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,FontSize=14};
+            viewer.Show();
+        });
         menu.Items.Add("重置悬浮球位置",null,delegate{Reset();panel.Hide();});
-        menu.Items.Add("退出 DeskDot",null,delegate{Quit();});
+        menu.Items.Add("退出 DayN1b",null,delegate{Quit();});
         tray.ContextMenuStrip=menu;
-        Application.Current.Exit+=delegate{Flush();tray.Dispose();};
+        Application.Current.Exit+=delegate{Flush();tray.Dispose();icon.Dispose();};
         var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(120)};
         timer.Tick+=delegate{
+            face.Update(DateTime.Now);
             if(dialog||pressed||edges!=0)return;
             if(!panel.IsVisible && !data.Pin && front)SetFront(false);
             if(panel.IsMouseOver||dot.IsMouseOver|| (DateTime.UtcNow-lastKey).TotalSeconds<2)
@@ -589,6 +639,19 @@ class DeskDot {
     }
     void Test() {
         previewTest=true;
+        if(!LicenseText().Contains("LicenseRef-MITNC-1.0"))throw new Exception("license");
+        using(var icon=System.Drawing.Icon.ExtractAssociatedIcon(typeof(DayN1b).Assembly.Location)){
+            if(icon==null)throw new Exception("icon");
+        }
+        string root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        string oldDir=Directory.CreateDirectory(Path.Combine(root,"DeskDot")).FullName;
+        string old=Path.Combine(oldDir,"lists.json");
+        File.WriteAllText(old,"legacy");
+        string fresh=DataPath(root);
+        if(File.ReadAllText(fresh)!="legacy")throw new Exception("migration");
+        File.WriteAllText(fresh,"updated");
+        if(File.ReadAllText(DataPath(root))!="updated"||File.ReadAllText(old)!="legacy")throw new Exception("migration overwrite");
+        File.Delete(old);File.Delete(fresh);Directory.Delete(oldDir);Directory.Delete(Path.Combine(root,"DayN1b"));Directory.Delete(root);
         var path=Path.GetTempFileName();File.Delete(path);Init(path);
         if(data.Tabs.Count!=1)throw new Exception("tabs");
         var normal=new Window{Width=100,Height=100,ShowActivated=false,ShowInTaskbar=false};
@@ -602,16 +665,16 @@ class DeskDot {
         SetFront(true);CheckLayer(normal,dot);CheckLayer(normal,panel);
         SetFront(false);
         var a=Area();
-        dot.Left=a.Right-80;dot.Top=a.Top+20;Place(true);
-        if(Math.Abs(dot.Left-(a.Right-54))>0.7||Math.Abs(dot.Top-(a.Top))>0.7)throw new Exception("snap");
-        dot.Left=a.Left+20;dot.Top=a.Bottom-75;Place(false);
-        if(Math.Abs(dot.Left-(a.Left+20))>0.7||Math.Abs(dot.Top-(a.Bottom-75))>0.7)throw new Exception("off");
+        dot.Left=a.Right-Diameter-26;dot.Top=a.Top+20;Place(true);
+        if(Math.Abs(dot.Left-(a.Right-Diameter))>0.7||Math.Abs(dot.Top-(a.Top))>0.7)throw new Exception("snap");
+        dot.Left=a.Left+20;dot.Top=a.Bottom-Diameter-21;Place(false);
+        if(Math.Abs(dot.Left-(a.Left+20))>0.7||Math.Abs(dot.Top-(a.Bottom-Diameter-21))>0.7)throw new Exception("off");
         Place(true);
-        if(Math.Abs(dot.Left-(a.Left))>0.7||Math.Abs(dot.Top-(a.Bottom-54))>0.7)throw new Exception("snap2");
+        if(Math.Abs(dot.Left-(a.Left))>0.7||Math.Abs(dot.Top-(a.Bottom-Diameter))>0.7)throw new Exception("snap2");
         panel.Hide();
         foreach(Dock side in Enum.GetValues(typeof(Dock))){
-            dot.Left=side==Dock.Left?a.Left:side==Dock.Right?a.Right-54:a.Left+150;
-            dot.Top=side==Dock.Top?a.Top:side==Dock.Bottom?a.Bottom-54:a.Top+150;
+            dot.Left=side==Dock.Left?a.Left:side==Dock.Right?a.Right-Diameter:a.Left+150;
+            dot.Top=side==Dock.Top?a.Top:side==Dock.Bottom?a.Bottom-Diameter:a.Top+150;
             Place(false);FoldAtEdge();dot.UpdateLayout();
             if(docked!=side||dot.Content==ball)throw new Exception("edge folding");
             var hit=(Border)((Grid)dot.Content).Children[0];
@@ -643,26 +706,31 @@ class DeskDot {
         Select(data.Tabs[0]);Flush();
         var copy=json.Deserialize<Data>(File.ReadAllText(path));
         if(copy.Tabs.Count!=2||copy.Tabs[1].Title!="购物"||!copy.Tabs[1].Items[0].Done||input.Text!="草稿"||
-           note.Text.Length<5||badge.Text!="1"||Snap(22,0,500,true)!=0||Snap(488,0,500,true)!=500||
+           note.Text.Length<5||Snap(22,0,500,true)!=0||Snap(488,0,500,true)!=500||
            Snap(53,0,500,true)!=53||Snap(15,0,500,false)!=15)throw new Exception("state");
         CheckLayer(panel,normal);
+        face.Update(new DateTime(2026,12,31,23,59,59));
+        if(face.DateLine!="2026.12.31"||face.TimeLine!="23:59")throw new Exception("clock");
+        face.Update(new DateTime(2027,1,1,0,0,0));
+        if(face.DateLine!="2027.01.01"||face.TimeLine!="00:00")throw new Exception("midnight");
+        face.Update(DateTime.Now);
         name.Text="今天";note.Text="周五下午三点开会，提前准备好资料。";
         Current.Items[0].Text="整理本周工作报告";
         input.Text="确认下周的日程";Add();input.Text="回复邮件";Add();
         Current.Items[2].Done=true;input.Clear();RenderRows();
         panel.UpdateLayout();dot.UpdateLayout();
-        var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap(450,446,96,96,PixelFormats.Pbgra32);
+        var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap(490,446,96,96,PixelFormats.Pbgra32);
         var visual=new DrawingVisual();
         using(var dc=visual.RenderOpen()) {
             dc.DrawRectangle(new VisualBrush((Visual)panel.Content),null,new Rect(0,0,380,446));
-            dc.DrawRectangle(new VisualBrush((Visual)dot.Content),null,new Rect(396,16,54,54));
+            dc.DrawRectangle(new VisualBrush((Visual)dot.Content),null,new Rect(396,16,Diameter,Diameter));
         }
         bmp.Render(visual);
         var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
         using(var f=File.Create("preview.png"))encoder.Save(f);
         panel.Hide();previewTest=false;
-        dot.Left=a.Right-54;dot.Top=a.Top+150;Place(false);
+        dot.Left=a.Right-Diameter;dot.Top=a.Top+150;Place(false);
         FoldAtEdge();
         if(!clock.IsRunning||target!=0)throw new Exception("start fold");
         motion.Phase=.45;
@@ -678,15 +746,21 @@ class DeskDot {
         bool test=args.Contains("--test");
         var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};
         try{
-            if(test){new DeskDot().Test();return 0;}
+            if(test){new DayN1b().Test();return 0;}
             bool first;
-            using(var mutex=new System.Threading.Mutex(true,"Local\\DeskDot.App.1",out first)){
-                if(first)new DeskDot().Run();
+            using(var mutex=new System.Threading.Mutex(true,"Local\\DayN1b.App.1",out first)){
+                if(first){
+                    bool available;
+                    using(var legacy=new System.Threading.Mutex(true,"Local\\DeskDot.App.1",out available)){
+                        if(!available){MessageBox.Show("请先退出旧版 DeskDot，再打开 DayN1b。","DayN1b");return 1;}
+                        new DayN1b().Run();
+                    }
+                }
             }
             return 0;
         } catch(Exception e){
             if(test)File.WriteAllText("test-error.log",e.ToString());
-            else MessageBox.Show(e.Message,"DeskDot");
+            else MessageBox.Show(e.Message,"DayN1b");
             return 1;
         }
     }

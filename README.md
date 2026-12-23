@@ -1,12 +1,18 @@
-# DeskDot · 桌面清单
+<img src="DayN1b.png" width="88" alt="DayN1b">
 
-Windows 桌面上的一颗待办球。鼠标移入展开，移开收起。球上的数字是所有标签页未完成的待办总数，全部完成时显示 ✓。
+# DayN1b · 桌面清单
 
-![DeskDot 待办、备忘和标签栏示例](preview.png)
+Windows 桌面上的一颗待办球。鼠标移入展开，移开收起。悬浮球上方显示系统日期，下方显示 24 小时制时间。每个标签页都有独立的待办和备忘。
 
-[下载 Windows 版 DeskDot.exe](https://github.com/uaeiii/DeskDot/releases/latest/download/DeskDot.exe) · [版本记录](https://github.com/uaeiii/DeskDot/releases)
+![DayN1b 待办、备忘和标签栏示例](preview.png)
 
-## v1.3.0 贴边动画
+[下载 Windows 版 DayN1b.exe](https://github.com/uaeiii/DayN1b/releases/latest/download/DayN1b.exe) · [版本记录](https://github.com/uaeiii/DayN1b/releases)
+
+## 从 DeskDot 升级
+
+请先退出旧版 DeskDot，再运行 DayN1b.exe。首次启动时，如果新目录还没有清单，DayN1b 会从 `%LOCALAPPDATA%\DeskDot\lists.json` 复制原有清单和设置。旧文件会保留。两个版本此后的修改不会同步。
+
+## 贴边动画
 
 鼠标移到细条上，细条会向外拉伸成圆球，轻轻回弹，清单随之滑入。移开鼠标后，圆球会收回屏幕边缘。收回途中再次悬停，动画会从当前形状反向展开。
 
@@ -29,17 +35,21 @@ Windows 桌面上的一颗待办球。鼠标移入展开，移开收起。球上
 
 ~~~powershell
 .\build.ps1
-.\DeskDot.exe
+.\DayN1b.exe
 ~~~
 
-双击生成的 DeskDot.exe 也能启动。无需安装额外组件。不同缩放比例的多屏组合、第三方桌面和 Win+D 场景尚未充分验证。
+双击生成的 DayN1b.exe 也能启动。无需安装额外组件。不同缩放比例的多屏组合、第三方桌面和 Win+D 场景尚未充分验证。
 
-运行下列命令使用临时数据检查标签页、草稿、存储、计数、吸附和窗口层级，并生成示例图。退出码 0 表示通过。
+运行下列命令使用临时数据检查标签页、草稿、存储、跨日时钟、吸附和窗口层级，并生成示例图。退出码 0 表示通过。
 
 ~~~powershell
-(Start-Process .\DeskDot.exe -ArgumentList '--test' -Wait -PassThru).ExitCode
+(Start-Process .\DayN1b.exe -ArgumentList '--test' -Wait -PassThru).ExitCode
 ~~~
 
 ## 本地数据
 
-数据以明文保存在 %LOCALAPPDATA%\DeskDot\lists.json，上次保存的副本为 lists.json.bak。备份或恢复前请退出应用。应用不上传清单，不自动添加开机启动项。
+数据以明文保存在 %LOCALAPPDATA%\DayN1b\lists.json，上次保存的副本为 lists.json.bak。备份或恢复前请退出应用。应用不上传清单，不自动添加开机启动项。
+
+## 许可证
+
+自 v2.0.0 起采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)，标识为 `LicenseRef-MITNC-1.0`。此许可对 Anthropic 及条款中定义的相关主体设有限制。再分发时须保留版权、许可通知和第 2 节限制。完整条款也可在系统托盘菜单中查看。

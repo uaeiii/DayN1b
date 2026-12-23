@@ -27,7 +27,7 @@ partial class DayN1b {
             remove=Btn("×","",delegate{owner.RemoveTab(sheet);});
             remove.MinWidth=23;remove.Padding=new Thickness(3,0,5,0);
             Child=Line(title,remove);
-            CornerRadius=new CornerRadius(7);
+            SetResourceReference(CornerRadiusProperty,"TabRadius");
             Margin=new Thickness(0,0,3,0);
             Rename(sheet.Title);
             SetActive(false);
@@ -38,8 +38,8 @@ partial class DayN1b {
             remove.ToolTip="删除清单 · "+value;
         }
         public void SetActive(bool selected){
-            Background=selected?Brushes.White:Brushes.Transparent;
-            title.Foreground=selected?Teal:Muted;
+            Background=selected?Paper:Brushes.Transparent;
+            title.Foreground=selected?Accent:Muted;
             title.FontWeight=selected?FontWeights.Bold:FontWeights.Normal;
         }
     }
@@ -177,13 +177,14 @@ partial class DayN1b {
         strip=new ScrollViewer();
         name=Field("");note=Field("");input=Field("");
         var body=new DockPanel();
-        var card=Box(body,Brushes.White,18,16);
-        card.BorderBrush=ColorOf("#CADADA");card.BorderThickness=new Thickness(1);
+        var card=Box(body,Paper,18,16);
+        card.SetResourceReference(Border.CornerRadiusProperty,"CardRadius");
+        card.BorderBrush=Outline;card.BorderThickness=new Thickness(1);
         panel.Content=card;
         strip.Content=tabs;strip.HorizontalScrollBarVisibility=ScrollBarVisibility.Hidden;
         strip.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
         strip.PreviewMouseWheel+=(s,e)=>{strip.ScrollToHorizontalOffset(strip.HorizontalOffset-e.Delta);e.Handled=true;};
-        var addTab=Btn("＋","新建标签页",NewTab);addTab.FontSize=18;addTab.Foreground=Teal;
+        var addTab=Btn("＋","新建标签页",NewTab);addTab.FontSize=18;addTab.Foreground=Accent;
         var bar=Box(Line(strip,addTab),Mist,10,4);
         DockPanel.SetDock(bar,Dock.Top);body.Children.Add(bar);
         name.FontWeight=FontWeights.Bold;name.FontSize=20;name.MaxLength=40;name.ToolTip="点击修改标签名";
@@ -196,15 +197,16 @@ partial class DayN1b {
         var hint=Label("输入待办，按回车添加",13);hint.IsHitTestVisible=false;hint.Margin=new Thickness(6,0,0,0);
         input.TextChanged+=delegate{hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Hidden;};
         var entry=new Grid();entry.Children.Add(input);entry.Children.Add(hint);
-        var add=Btn("添加","添加待办",Add);add.Background=Teal;add.Foreground=Brushes.White;add.Width=54;
+        var add=Btn("添加","添加待办",Add);add.Background=Accent;add.Foreground=OnAccent;add.Width=54;
         var box=Box(Line(entry,add),Mist,10,5);DockPanel.SetDock(box,Dock.Top);body.Children.Add(box);
         note.AcceptsReturn=true;note.TextWrapping=TextWrapping.Wrap;note.Height=66;
         note.VerticalContentAlignment=VerticalAlignment.Top;note.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
         note.TextChanged+=delegate{if(!loading){Current.Note=note.Text;Changed();}};
-        var memo=new StackPanel();var title=Label("  备忘",12);title.Foreground=Teal;title.FontWeight=FontWeights.Bold;
+        var memo=new StackPanel();var title=Label("  备忘",12);title.Foreground=Accent;title.FontWeight=FontWeights.Bold;
         memo.Children.Add(title);memo.Children.Add(note);
-        var bottom=Box(memo,ColorOf("#F5F8F8"),10,9);bottom.Margin=new Thickness(0,8,0,0);
+        var bottom=Box(memo,Memo,10,9);bottom.Margin=new Thickness(0,8,0,0);
         DockPanel.SetDock(bottom,Dock.Bottom);body.Children.Add(bottom);
+        foreach(var field in new[]{bar,box,bottom})field.SetResourceReference(Border.CornerRadiusProperty,"FieldRadius");
         BuildList(body);
         panel.PreviewKeyDown+=delegate{KeyActivity();};panel.KeyDown+=(s,e)=>{if(e.Key==Key.Escape)panel.Hide();};
         panel.Closing+=(s,e)=>{if(!quitting){e.Cancel=true;panel.Hide();}};

@@ -16,6 +16,7 @@ public class Sheet {
 public class Data {
     public List<Sheet> Tabs = new List<Sheet>{new Sheet()};
     public int Index;
+    public string Theme="classic";
     public double X, Y;
     public bool Placed;
     public bool Pin=true, Magnet=true, Fold=true;

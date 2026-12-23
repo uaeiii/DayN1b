@@ -74,6 +74,49 @@ partial class DayN1b {
         Select(keep);
         panel.UpdateLayout();
     }
+    static void Capture(FrameworkElement view,string filename){
+        view.UpdateLayout();
+        var w=(int)Math.Ceiling(view.ActualWidth);
+        var h=(int)Math.Ceiling(view.ActualHeight);
+        var image=new System.Windows.Media.Imaging.RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+        var visual=new DrawingVisual();
+        using(var dc=visual.RenderOpen()){
+            dc.DrawRectangle(new VisualBrush(view),null,new Rect(0,0,w,h));
+        }
+        image.Render(visual);
+        var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+        using(var f=File.Create(filename))encoder.Save(f);
+    }
+    void TestSkins(){
+        if(Skins.Length!=11||FindSkin(null)!=Skins[0]||FindSkin("unknown")!=Skins[0]||
+           FindSkin(json.Deserialize<Data>("{}").Theme)!=Skins[0])throw new Exception("theme compatibility");
+        var before=json.Serialize(data);
+        var editor=input;
+        var sample=new Picker(this,null);
+        var frame=Box(sample,Paper,0,24);
+        frame.Measure(new Size(710,540));frame.Arrange(new Rect(frame.DesiredSize));
+        for(int i=0;i<Skins.Length;i++){
+            sample.Choose(i);frame.UpdateLayout();
+            if(FindSkin(Skins[i].Id)!=Skins[i]||before!=json.Serialize(data)||skin!=Skins[0])
+                throw new Exception("preview must be isolated");
+            if(i==9)Capture(frame,"styles.png");
+        }
+        using(File.Open(file,FileMode.Open,FileAccess.Read,FileShare.None)){
+            if(ApplySkin(Skins[1])||skin!=Skins[0]||before!=json.Serialize(data))throw new Exception("rollback");
+        }
+        Flush();
+        for(int i=1;i<=Skins.Length;i++){
+            var targetSkin=Skins[i%Skins.Length];
+            if(!ApplySkin(targetSkin))throw new Exception("save theme");
+            panel.UpdateLayout();dot.UpdateLayout();
+            var card=(Border)panel.Content;
+            if(FindSkin(json.Deserialize<Data>(File.ReadAllText(file)).Theme)!=targetSkin||
+               card.CornerRadius.TopLeft!=targetSkin.Radius||((SolidColorBrush)card.Background).Color!=targetSkin.Paper.Color||
+               ball.Background!=targetSkin.Orb||editor!=input)throw new Exception("live style "+targetSkin.Id);
+        }
+        if(before!=json.Serialize(data))throw new Exception("theme altered user data");
+    }
     void Test() {
         previewTest=true;
         if(!LicenseText().Contains("LicenseRef-MITNC-1.0"))throw new Exception("license");
@@ -181,9 +224,21 @@ partial class DayN1b {
         var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
         using(var f=File.Create("preview.png"))encoder.Save(f);
+        TestSkins();
         panel.Hide();previewTest=false;StartTimers();
         if(!minute.IsEnabled)throw new Exception("clock disabled");
         dot.Left=a.Right-Diameter;dot.Top=a.Top+150;Place(false);
+        previewTest=true;
+        foreach(var style in Skins){
+            PaintSkin(style);
+            FoldAtEdge();
+            var gradient=(LinearGradientBrush)((Border)stripHit.Child).Background;
+            if(gradient.GradientStops[0].Color!=style.StripA||gradient.GradientStops[1].Color!=style.StripB)
+                throw new Exception("strip colors "+style.Name);
+            Reveal();
+        }
+        PaintSkin(Skins[0]);
+        previewTest=false;
         FoldAtEdge();
         if(!clock.IsRunning||target!=0)throw new Exception("start fold");
         motion.Phase=.45;

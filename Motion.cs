@@ -5,6 +5,7 @@ using System.Windows.Media;
 
 partial class DayN1b {
     class ClockFace : FrameworkElement {
+        public Skin StyleSkin;
         DateTime displayed;
         readonly FormattedText[] lines=new FormattedText[2];
         static readonly Typeface[] fonts={
@@ -26,6 +27,7 @@ partial class DayN1b {
         public void Paint(DrawingContext dc,Point center,double size,double dpi){
             // Shape the two lines once per minute and reuse them through the transition.
             if(size!=1)dc.PushTransform(new ScaleTransform(size,size,center.X,center.Y));
+            StyleSkin.Decorate(dc,center);
             for(int i=0;i<2;i++){
                 if(lines[i]==null||lines[i].PixelsPerDip!=dpi){
                     lines[i]=new FormattedText(i==0?DateLine:TimeLine,System.Globalization.CultureInfo.InvariantCulture,
@@ -84,10 +86,11 @@ partial class DayN1b {
                     g.BezierTo(Map(f[j+2],f[j+3]),Map(f[j],f[j+1]),Map(f[j==1?0:j-2],j==1?0:f[j-1]),true,true);
             }
             double blend=Clamp((Phase-.04)/.62,0,1);
-            var fill=new LinearGradientBrush(Mix(Color.FromRgb(131,218,255),Color.FromRgb(19,166,147),blend),
-                Mix(Color.FromRgb(39,140,242),Color.FromRgb(0,82,96),blend),
+            var palette=Face.StyleSkin;
+            var fill=new LinearGradientBrush(Mix(palette.StripA,palette.Start,blend),
+                Mix(palette.StripB,palette.End,blend),
                 (Side==Dock.Left||Side==Dock.Right?90:0)*(1-blend)+60*blend);
-            var stroke=new SolidColorBrush(Mix(Color.FromArgb(194,44,60,71),Colors.White,blend));
+            var stroke=new SolidColorBrush(Mix(Color.FromArgb(194,44,60,71),palette.Rim.Color,blend));
             dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(1,0,0,0)),null,new Rect(0,0,Diameter,Diameter));
             dc.DrawGeometry(fill,new Pen(stroke,1.5+.5*blend),shape);
             double alpha=Clamp((Phase-.47)/.32,0,1);
@@ -159,7 +162,7 @@ partial class DayN1b {
         }
         var hit=stripHit;
         var bar=(Border)hit.Child;
-        bar.Background=new LinearGradientBrush(Color.FromRgb(131,218,255),Color.FromRgb(39,140,242),vertical?90:0);
+        bar.Background=new LinearGradientBrush(skin.StripA,skin.StripB,vertical?90:0);
         bar.Width=vertical?7:52;bar.Height=vertical?52:7;
         // Keep the ball's coordinates fixed. Only the strip and its narrow hit area catch input.
         hit.Width=vertical?11:54;hit.Height=vertical?54:11;

@@ -12,8 +12,8 @@ using Forms = System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("DayN1b")]
 [assembly:System.Reflection.AssemblyProduct("DayN1b")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) 2026 uaeiii")]
-[assembly:System.Reflection.AssemblyVersion("2.0.1.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("2.0.1")]
+[assembly:System.Reflection.AssemblyVersion("2.1.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("2.1.0")]
 partial class DayN1b {
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x,int y,int w,int h,uint flags);
     [StructLayout(LayoutKind.Sequential)]
@@ -48,7 +48,6 @@ partial class DayN1b {
         brush.Freeze();
         return brush;
     }
-    static readonly Brush Ink=ColorOf("#192D36"), Teal=ColorOf("#007D71"), Muted=ColorOf("#667B84"), Mist=ColorOf("#EDF4F4");
     Window dot, panel;
     bool front=true;
     const int Diameter=80;
@@ -64,7 +63,7 @@ partial class DayN1b {
     }
     static TextBox Field(string s) {
         return new TextBox{Text=s,Background=Brushes.Transparent,BorderThickness=new Thickness(0),
-            VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(3),Foreground=Ink};
+            VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(3),Foreground=Ink,CaretBrush=Ink};
     }
     static readonly Lazy<ControlTemplate> ButtonTemplate=new Lazy<ControlTemplate>(CreateButtonTemplate);
     static ControlTemplate CreateButtonTemplate(){
@@ -79,7 +78,6 @@ partial class DayN1b {
         var template=new ControlTemplate(typeof(Button)){VisualTree=box};
         var hover=new Trigger{Property=UIElement.IsMouseOverProperty,Value=true};
         hover.Setters.Add(new Setter(UIElement.OpacityProperty,.72,"box"));
-        hover.Setters.Add(new Setter(Control.ForegroundProperty,ColorOf("#00A390")));
         template.Triggers.Add(hover);
         return template;
     }
@@ -101,8 +99,8 @@ partial class DayN1b {
     }
     void Build(){
         face.Update(DateTime.Now);
-        var orb=Box(face,new LinearGradientBrush(Color.FromRgb(19,166,147),Color.FromRgb(0,82,96),60),Diameter/2,0);
-        orb.BorderThickness=new Thickness(2);orb.BorderBrush=Brushes.White;
+        var orb=Box(face,skin.Orb,Diameter/2,0);
+        orb.BorderThickness=new Thickness(2);orb.BorderBrush=skin.Rim;
         ball=orb;
         dot.Content=ball;dot.Cursor=Cursors.Hand;
         dot.MouseEnter+=delegate{if(!pressed)Expand();};
@@ -178,15 +176,16 @@ partial class DayN1b {
         dialog=true;panel.Hide();Reveal();
         var win=new Window{Title="DayN1b  ·  设置",Width=330,SizeToContent=SizeToContent.Height,
             WindowStyle=WindowStyle.ToolWindow,ResizeMode=ResizeMode.NoResize,Topmost=true,
-            ShowInTaskbar=false,FontFamily=dot.FontFamily,FontSize=14,Foreground=Ink};
+            ShowInTaskbar=false,FontFamily=dot.FontFamily,FontSize=14,Foreground=Ink,Background=Paper};
         var a=Area();
         win.Left=Clamp(dot.Left+Diameter+340<=a.Right?dot.Left+Diameter+10:dot.Left-340,a.Left,a.Right-330);
-        win.Top=Clamp(dot.Top-20,a.Top,a.Bottom-350);
+        win.Top=Clamp(dot.Top-20,a.Top,a.Bottom-410);
         var stack=new StackPanel{Margin=new Thickness(22,16,22,18)};
         win.Content=stack;
-        var pin=new CheckBox{Content="悬浮球置顶",IsChecked=data.Pin,Margin=new Thickness(0,6,0,12)};
-        var snap=new CheckBox{Content="自动吸附",IsChecked=data.Magnet,Margin=new Thickness(0,0,0,12)};
-        var fold=new CheckBox{Content="自动贴边（收成细条）",IsChecked=data.Fold,Margin=new Thickness(0,0,0,18)};
+        stack.Children.Add(StyleSetting(win));
+        var pin=new CheckBox{Foreground=Ink,Content="悬浮球置顶",IsChecked=data.Pin,Margin=new Thickness(0,6,0,12)};
+        var snap=new CheckBox{Foreground=Ink,Content="自动吸附",IsChecked=data.Magnet,Margin=new Thickness(0,0,0,12)};
+        var fold=new CheckBox{Foreground=Ink,Content="自动贴边（收成细条）",IsChecked=data.Fold,Margin=new Thickness(0,0,0,18)};
         pin.Click+=delegate{data.Pin=pin.IsChecked==true;SetFront(data.Pin);Changed();};
         snap.Click+=delegate{data.Magnet=snap.IsChecked==true;Changed();};
         fold.Click+=delegate{data.Fold=fold.IsChecked==true;Changed();};
@@ -194,7 +193,7 @@ partial class DayN1b {
         stack.Children.Add(Label("唤出清单的全局快捷键",13));
         bool recording=false;
         var key=Btn(Shortcut(),"点击后按下新快捷键",delegate{});
-        key.Background=Mist;key.Foreground=Teal;key.Margin=new Thickness(0,8,0,6);
+        key.Background=Mist;key.Foreground=Accent;key.Margin=new Thickness(0,8,0,6);
         key.Click+=delegate{recording=true;key.Content="请按下快捷键…";};
         stack.Children.Add(key);
         var tip=Label("点击上方修改，Esc 取消录入",12);
@@ -213,9 +212,9 @@ partial class DayN1b {
             recording=false;key.Content=Shortcut();tip.Text="已保存新快捷键";
         };
         var exit=Btn("退出 DayN1b","保存并退出",delegate{win.Close();Quit();});
-        exit.Foreground=Brushes.Firebrick;
+        exit.Foreground=Danger;
         var done=Btn("完成","保存并关闭",delegate{win.Close();});
-        done.Background=Teal;done.Foreground=Brushes.White;done.Width=78;
+        done.Background=Accent;done.Foreground=OnAccent;done.Width=78;
         var foot=Line(exit,done);foot.Margin=new Thickness(0,20,0,0);stack.Children.Add(foot);
         win.Closed+=delegate{dialog=false;ArmHide();SetFront(data.Pin);Flush();};
         win.Show();win.Activate();
@@ -319,7 +318,7 @@ partial class DayN1b {
         file=path;
         data=File.Exists(file)?json.Deserialize<Data>(File.ReadAllText(file)):new Data();
         save.Tick+=delegate{Flush();};
-        front=data.Pin;Build();
+        front=data.Pin;PaintSkin(FindSkin(data.Theme));Build();
         var src=HwndSource.FromHwnd(new WindowInteropHelper(dot).EnsureHandle());
         scale=src.CompositionTarget.TransformToDevice.M11;
         if(data.Placed){dot.Left=data.X;dot.Top=data.Y;Place(false);}else Reset();
@@ -336,7 +335,7 @@ partial class DayN1b {
         tray=new Forms.NotifyIcon{Text="DayN1b · 桌面清单",Icon=icon,Visible=true};
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("设置",null,delegate{Settings();});
-        menu.Items.Add("DayN1b 2.0.1 · 许可证",null,delegate{
+        menu.Items.Add("DayN1b 2.1.0 · 许可证",null,delegate{
             var viewer=new Window{Title="DayN1b · MITNC-1.0",Width=680,Height=510,WindowStartupLocation=WindowStartupLocation.CenterScreen};
             viewer.Content=new TextBox{Text=LicenseText(),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,
                 Padding=new Thickness(16),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,FontSize=14};

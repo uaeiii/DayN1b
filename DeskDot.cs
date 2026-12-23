@@ -12,7 +12,7 @@ using System.Windows.Threading;
 using System.Web.Script.Serialization;
 using Forms = System.Windows.Forms;
 
-[assembly:System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
 public class Todo {
     public string Text = "";
     public bool Done;
@@ -26,7 +26,7 @@ public class Data {
     public int Index;
     public double X, Y;
     public bool Placed;
-    public bool Pin=true, Magnet=true;
+    public bool Pin=true, Magnet=true, Fold=true;
     public double Width=380, Height=446;
     public int Mods=3, KeyCode=32;
 }
@@ -218,7 +218,8 @@ class DeskDot {
         badge.Foreground=Brushes.White;badge.FontWeight=FontWeights.Bold;badge.HorizontalAlignment=HorizontalAlignment.Center;
         var orb=Box(badge,new LinearGradientBrush(Color.FromRgb(27,192,164),Color.FromRgb(0,96,107),60),27,0);
         orb.BorderThickness=new Thickness(2);orb.BorderBrush=Brushes.White;
-        dot.Content=orb;dot.Cursor=Cursors.Hand;
+        ball=orb;
+        dot.Content=ball;dot.Cursor=Cursors.Hand;
         dot.MouseEnter+=delegate{if(!pressed)Expand();};
         dot.MouseLeftButtonDown+=(s,e)=>{
             start=CursorPoint();offset=e.GetPosition(dot);pressed=dot.CaptureMouse();
@@ -244,7 +245,7 @@ class DeskDot {
             // Use the release coordinates even if Windows coalesced the last mouse move.
             var p=CursorPoint();
             dot.Left=p.X-offset.X;dot.Top=p.Y-offset.Y;
-            Place(data.Magnet);Flush();
+            Place(data.Magnet);leave=DateTime.UtcNow;Flush();
         }
         if(dot.IsMouseCaptured)dot.ReleaseMouseCapture();
         if(moved)SetFront(data.Pin);
@@ -283,7 +284,7 @@ class DeskDot {
     }
     void Settings() {
         if(dialog)return;
-        dialog=true;panel.Hide();
+        dialog=true;panel.Hide();Reveal();
         var win=new Window{Title="DeskDot  ·  设置",Width=330,SizeToContent=SizeToContent.Height,
             WindowStyle=WindowStyle.ToolWindow,ResizeMode=ResizeMode.NoResize,Topmost=true,
             ShowInTaskbar=false,FontFamily=dot.FontFamily,FontSize=14,Foreground=Ink};
@@ -293,10 +294,12 @@ class DeskDot {
         var stack=new StackPanel{Margin=new Thickness(22,16,22,18)};
         win.Content=stack;
         var pin=new CheckBox{Content="悬浮球置顶",IsChecked=data.Pin,Margin=new Thickness(0,6,0,12)};
-        var snap=new CheckBox{Content="自动贴边",IsChecked=data.Magnet,Margin=new Thickness(0,0,0,18)};
+        var snap=new CheckBox{Content="自动吸附",IsChecked=data.Magnet,Margin=new Thickness(0,0,0,12)};
+        var fold=new CheckBox{Content="自动贴边（收成细条）",IsChecked=data.Fold,Margin=new Thickness(0,0,0,18)};
         pin.Click+=delegate{data.Pin=pin.IsChecked==true;SetFront(data.Pin);Changed();};
         snap.Click+=delegate{data.Magnet=snap.IsChecked==true;Changed();};
-        stack.Children.Add(pin);stack.Children.Add(snap);
+        fold.Click+=delegate{data.Fold=fold.IsChecked==true;Changed();};
+        stack.Children.Add(pin);stack.Children.Add(snap);stack.Children.Add(fold);
         stack.Children.Add(Label("唤出清单的全局快捷键",13));
         bool recording=false;
         var key=Btn(Shortcut(),"点击后按下新快捷键",delegate{});
@@ -323,7 +326,7 @@ class DeskDot {
         var done=Btn("完成","保存并关闭",delegate{win.Close();});
         done.Background=Teal;done.Foreground=Brushes.White;done.Width=78;
         var foot=Line(exit,done);foot.Margin=new Thickness(0,20,0,0);stack.Children.Add(foot);
-        win.Closed+=delegate{dialog=false;SetFront(data.Pin);Flush();};
+        win.Closed+=delegate{dialog=false;leave=DateTime.UtcNow;SetFront(data.Pin);Flush();};
         win.Show();win.Activate();
     }
     int edges;
@@ -378,14 +381,42 @@ class DeskDot {
         if(snap && hi-x<=48)return hi;
         return Clamp(x,lo,hi);
     }
+    Border ball;
+    Dock? docked;
+    void Reveal() {
+        if(dot.Content!=ball)dot.Content=ball;
+    }
+    void FoldAtEdge() {
+        if(!data.Fold||!docked.HasValue||dot.Content!=ball||panel.IsVisible||pressed||dialog)return;
+        var side=docked.Value;
+        bool vertical=side==Dock.Left||side==Dock.Right;
+        var fill=new LinearGradientBrush(Color.FromRgb(131,218,255),Color.FromRgb(39,140,242),vertical?90:0);
+        var bar=Box(null,fill,4,0);
+        bar.BorderBrush=ColorOf("#C22C3C47");bar.BorderThickness=new Thickness(1.5);
+        bar.Width=vertical?7:52;bar.Height=vertical?52:7;
+        // Keep the ball's coordinates fixed. Only the strip and its narrow hit area catch input.
+        var hit=Box(bar,ColorOf("#01000000"),0,0);
+        hit.Width=vertical?11:54;hit.Height=vertical?54:11;
+        hit.HorizontalAlignment=vertical?(side==Dock.Left?HorizontalAlignment.Left:HorizontalAlignment.Right):HorizontalAlignment.Center;
+        hit.VerticalAlignment=vertical?VerticalAlignment.Center:(side==Dock.Top?VerticalAlignment.Top:VerticalAlignment.Bottom);
+        var root=new Grid();root.Children.Add(hit);
+        dot.Content=root;
+    }
     void Place(bool snap) {
+        Reveal();
         var a=Area();
         data.X=dot.Left=Snap(dot.Left,a.Left,a.Right-dot.Width,snap);
         data.Y=dot.Top=Snap(dot.Top,a.Top,a.Bottom-dot.Height,snap);
+        docked=null;
+        if(Math.Abs(data.X-a.Left)<1)docked=Dock.Left;
+        else if(Math.Abs(data.X+dot.Width-a.Right)<1)docked=Dock.Right;
+        else if(Math.Abs(data.Y-a.Top)<1)docked=Dock.Top;
+        else if(Math.Abs(data.Y+dot.Height-a.Bottom)<1)docked=Dock.Bottom;
         data.Placed=true;Changed();
     }
     void Expand() {
         if(dragging||dialog||panel.IsVisible)return;
+        Reveal();
         var a=Area();
         panel.Width=Math.Min(data.Width,a.Width);panel.Height=Math.Min(data.Height,a.Height);
         panel.Left=Clamp(dot.Left+64+panel.Width<=a.Right?dot.Left+64:dot.Left-panel.Width-10,a.Left,a.Right-panel.Width);
@@ -421,10 +452,13 @@ class DeskDot {
         var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(120)};
         timer.Tick+=delegate{
             if(dialog||pressed||edges!=0)return;
-            if(!panel.IsVisible){if(!data.Pin && front)SetFront(false);return;}
+            if(!panel.IsVisible && !data.Pin && front)SetFront(false);
             if(panel.IsMouseOver||dot.IsMouseOver|| (DateTime.UtcNow-lastKey).TotalSeconds<2)
                 leave=DateTime.UtcNow;
-            else if((DateTime.UtcNow-leave).TotalMilliseconds>480)panel.Hide();
+            else if((DateTime.UtcNow-leave).TotalMilliseconds>480){
+                if(panel.IsVisible)panel.Hide();
+                FoldAtEdge();
+            }
         };
         timer.Start();
         Application.Current.Run(dot);
@@ -445,7 +479,8 @@ class DeskDot {
         var normal=new Window{Width=100,Height=100,ShowActivated=false,ShowInTaskbar=false};
         normal.Show();
         dot.Show();Expand();panel.UpdateLayout();
-        if(!data.Pin||!data.Magnet)throw new Exception("default switches");
+        if(!data.Pin||!data.Magnet||!data.Fold||!json.Deserialize<Data>("{\"Magnet\":false}").Fold)
+            throw new Exception("default switches");
         CheckLayer(normal,dot);CheckLayer(normal,panel);
         data.Pin=false;SetFront(false);
         CheckLayer(dot,normal);CheckLayer(panel,normal);
@@ -458,7 +493,23 @@ class DeskDot {
         if(Math.Abs(dot.Left-(a.Left+20))>0.7||Math.Abs(dot.Top-(a.Bottom-75))>0.7)throw new Exception("off");
         Place(true);
         if(Math.Abs(dot.Left-(a.Left))>0.7||Math.Abs(dot.Top-(a.Bottom-54))>0.7)throw new Exception("snap2");
-        Reset();panel.Hide();Expand();
+        panel.Hide();
+        foreach(Dock side in Enum.GetValues(typeof(Dock))){
+            dot.Left=side==Dock.Left?a.Left:side==Dock.Right?a.Right-54:a.Left+150;
+            dot.Top=side==Dock.Top?a.Top:side==Dock.Bottom?a.Bottom-54:a.Top+150;
+            Place(false);FoldAtEdge();dot.UpdateLayout();
+            if(docked!=side||dot.Content==ball)throw new Exception("edge folding");
+            var hit=(Border)((Grid)dot.Content).Children[0];
+            if(hit.Width!=(side==Dock.Left||side==Dock.Right?11:54))throw new Exception("orientation");
+            Expand();
+            if(dot.Content!=ball||!panel.IsVisible)throw new Exception("reveal");
+            panel.Hide();data.Fold=false;FoldAtEdge();
+            if(dot.Content!=ball)throw new Exception("fold switch");
+            data.Fold=true;
+        }
+        Reset();FoldAtEdge();
+        if(dot.Content!=ball)throw new Exception("free position");
+        Expand();
         original=new Rect(a.Left+50,a.Top+50,380,446);edges=10;Resize(new Vector(30,20));
         if(data.Width!=410||data.Height!=466)throw new Exception("resize");
         edges=5;original=new Rect(panel.Left,panel.Top,panel.Width,panel.Height);Resize(new Vector(30,20));edges=0;

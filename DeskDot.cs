@@ -12,7 +12,8 @@ using System.Windows.Threading;
 using System.Web.Script.Serialization;
 using Forms = System.Windows.Forms;
 
-[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("1.3.0")]
 public class Todo {
     public string Text = "";
     public bool Done;
@@ -222,6 +223,7 @@ class DeskDot {
         dot.Content=ball;dot.Cursor=Cursors.Hand;
         dot.MouseEnter+=delegate{if(!pressed)Expand();};
         dot.MouseLeftButtonDown+=(s,e)=>{
+            Reveal();
             start=CursorPoint();offset=e.GetPosition(dot);pressed=dot.CaptureMouse();
         };
         dot.MouseMove+=delegate{
@@ -381,13 +383,112 @@ class DeskDot {
         if(snap && hi-x<=48)return hi;
         return Clamp(x,lo,hi);
     }
+    // Each row traces half the outline, from the screen edge to the outer tip.
+    // Mirroring the four cubic segments keeps the neck smooth in all orientations.
+    class EdgeMotion : FrameworkElement {
+        static readonly double[] times={0,.14,.34,.51,.66,.81,1};
+        static readonly double[][] frames={
+            new double[]{2.75, 2.75,14,2.75,25.25,5.5,25.25, 7,25.25,8.25,24,8.25,22, 8.25,19,8.25,15,8.25,12, 8.25,8,8.25,4,8.25,0},
+            new double[]{2, 2,14,2,25,5,25, 9,25,7,13,10,10, 12,8,15,8,16,6, 18,4,18,2,18,0},
+            new double[]{2, 2,11,2,20,5,20, 9,20,6,8,12,8, 16,8,19,15,28,15, 37,15,43,9,43,0},
+            new double[]{3, 3,6,3,10,6,10, 9,10,10,8,13,9, 18,11,19,21,33,21, 45,21,53,12,53,0},
+            new double[]{9, 9,6,11,12,15,16, 19,20,25,23,31,23, 37,23,43,20,47,16, 51,12,53,6,53,0},
+            new double[]{1, 1,7,3.5,14,8,19, 12.5,24,19,26,26,26, 33,26,39.5,24,44,19, 48.5,14,51,7,51,0},
+            new double[]{1, 1,7.9,3.74,13.5,8.62,18.38, 13.5,23.26,20.1,26,27,26, 33.9,26,40.5,23.26,45.38,18.38, 50.26,13.5,53,6.9,53,0}
+        };
+        public Dock Side;
+        public double Phase;
+        public string Caption;
+        Point Map(double x,double y) {
+            if(Side==Dock.Left)return new Point(x,27+y);
+            if(Side==Dock.Right)return new Point(54-x,27+y);
+            if(Side==Dock.Top)return new Point(27+y,x);
+            return new Point(27+y,54-x);
+        }
+        static Color Mix(Color a,Color b,double t){
+            return Color.FromArgb((byte)(a.A+(b.A-a.A)*t),(byte)(a.R+(b.R-a.R)*t),
+                (byte)(a.G+(b.G-a.G)*t),(byte)(a.B+(b.B-a.B)*t));
+        }
+        protected override void OnRender(DrawingContext dc) {
+            int i=1;
+            while(i<times.Length-1 && Phase>times[i])i++;
+            double t=(Phase-times[i-1])/(times[i]-times[i-1]);
+            if(i>=5)t=t*t*(3-2*t);
+            var f=new double[25];
+            for(int j=0;j<f.Length;j++)f[j]=frames[i-1][j]+(frames[i][j]-frames[i-1][j])*t;
+            var shape=new StreamGeometry();
+            using(var g=shape.Open()){
+                g.BeginFigure(Map(f[0],0),true,true);
+                for(int j=1;j<25;j+=6)
+                    g.BezierTo(Map(f[j],-f[j+1]),Map(f[j+2],-f[j+3]),Map(f[j+4],-f[j+5]),true,true);
+                for(int j=19;j>=1;j-=6)
+                    g.BezierTo(Map(f[j+2],f[j+3]),Map(f[j],f[j+1]),Map(f[j==1?0:j-2],j==1?0:f[j-1]),true,true);
+            }
+            double blend=Clamp((Phase-.04)/.62,0,1);
+            var fill=new LinearGradientBrush(Mix(Color.FromRgb(131,218,255),Color.FromRgb(27,192,164),blend),
+                Mix(Color.FromRgb(39,140,242),Color.FromRgb(0,96,107),blend),
+                (Side==Dock.Left||Side==Dock.Right?90:0)*(1-blend)+60*blend);
+            var stroke=new SolidColorBrush(Mix(Color.FromArgb(194,44,60,71),Colors.White,blend));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(1,0,0,0)),null,new Rect(0,0,54,54));
+            dc.DrawGeometry(fill,new Pen(stroke,1.5+.5*blend),shape);
+            double alpha=Clamp((Phase-.38)/.3,0,1);
+            if(alpha>0){
+                var label=new FormattedText(Caption,System.Globalization.CultureInfo.CurrentCulture,
+                    FlowDirection.LeftToRight,new Typeface(new FontFamily("Microsoft YaHei UI"),FontStyles.Normal,FontWeights.Bold,FontStretches.Normal),
+                    19*(.65+.35*alpha),Brushes.White,VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                var center=Map(f[11]+(f[23]-f[11])*(1-alpha)*.42,0);
+                dc.PushOpacity(alpha);
+                dc.DrawText(label,new Point(center.X-label.Width/2,center.Y-label.Height/2));
+                dc.Pop();
+            }
+        }
+    }
+    EdgeMotion motion;
+    readonly System.Diagnostics.Stopwatch clock=new System.Diagnostics.Stopwatch();
+    double from,target;
+    bool previewTest;
+    void StopMotion(){
+        CompositionTarget.Rendering-=Step;
+        clock.Reset();
+    }
+    void Animate(bool opening){
+        double goal=opening?1:0;
+        if(clock.IsRunning && target==goal)return;
+        if(!clock.IsRunning && (dot.Content==ball)==opening)return;
+        target=goal;
+        from=clock.IsRunning?motion.Phase:1-goal;
+        StopMotion();
+        if(previewTest||Math.Abs(goal-from)<.001){
+            FinishAnimation();return;
+        }
+        motion=new EdgeMotion{Side=docked.Value,Caption=badge.Text,Phase=from};
+        dot.Content=motion;
+        clock.Start();
+        CompositionTarget.Rendering+=Step;
+    }
+    void Step(object sender,EventArgs e){
+        double duration=(target==1?360:280)*Math.Abs(target-from);
+        double t=clock.Elapsed.TotalMilliseconds/Math.Max(1,duration);
+        if(t>=1){FinishAnimation();return;}
+        motion.Phase=from+(target-from)*t;
+        motion.InvalidateVisual();
+    }
+    void FinishAnimation(){
+        StopMotion();
+        if(target==1)dot.Content=ball;
+        else ShowStrip();
+    }
     Border ball;
     Dock? docked;
     void Reveal() {
+        StopMotion();
         if(dot.Content!=ball)dot.Content=ball;
     }
     void FoldAtEdge() {
         if(!data.Fold||!docked.HasValue||dot.Content!=ball||panel.IsVisible||pressed||dialog)return;
+        Animate(false);
+    }
+    void ShowStrip() {
         var side=docked.Value;
         bool vertical=side==Dock.Left||side==Dock.Right;
         var fill=new LinearGradientBrush(Color.FromRgb(131,218,255),Color.FromRgb(39,140,242),vertical?90:0);
@@ -416,12 +517,25 @@ class DeskDot {
     }
     void Expand() {
         if(dragging||dialog||panel.IsVisible)return;
-        Reveal();
+        bool comingFromEdge=docked.HasValue && dot.Content!=ball;
+        if(comingFromEdge)Animate(true);
         var a=Area();
         panel.Width=Math.Min(data.Width,a.Width);panel.Height=Math.Min(data.Height,a.Height);
         panel.Left=Clamp(dot.Left+64+panel.Width<=a.Right?dot.Left+64:dot.Left-panel.Width-10,a.Left,a.Right-panel.Width);
         panel.Top=Clamp(dot.Top-16,a.Top,a.Bottom-panel.Height);
         leave=DateTime.UtcNow;
+        var card=(FrameworkElement)panel.Content;
+        card.BeginAnimation(UIElement.OpacityProperty,null);
+        card.RenderTransform=Transform.Identity;
+        if(comingFromEdge && clock.IsRunning) {
+            var duration=new Duration(TimeSpan.FromMilliseconds(185));
+            var ease=new System.Windows.Media.Animation.QuadraticEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseOut};
+            var slide=new TranslateTransform();
+            card.RenderTransform=slide;
+            slide.BeginAnimation(TranslateTransform.XProperty,new System.Windows.Media.Animation.DoubleAnimation(
+                panel.Left<dot.Left?12:-12,0,duration){EasingFunction=ease});
+            card.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(0,1,duration){EasingFunction=ease});
+        }
         panel.Show();ShowTabs();RaiseDot();
     }
     void Reset(){
@@ -474,6 +588,7 @@ class DeskDot {
         throw new Exception("Window order");
     }
     void Test() {
+        previewTest=true;
         var path=Path.GetTempFileName();File.Delete(path);Init(path);
         if(data.Tabs.Count!=1)throw new Exception("tabs");
         var normal=new Window{Width=100,Height=100,ShowActivated=false,ShowInTaskbar=false};
@@ -546,6 +661,17 @@ class DeskDot {
         var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
         using(var f=File.Create("preview.png"))encoder.Save(f);
+        panel.Hide();previewTest=false;
+        dot.Left=a.Right-54;dot.Top=a.Top+150;Place(false);
+        FoldAtEdge();
+        if(!clock.IsRunning||target!=0)throw new Exception("start fold");
+        motion.Phase=.45;
+        Expand();
+        if(!clock.IsRunning||target!=1||from!=.45)throw new Exception("reverse");
+        FinishAnimation();
+        if(clock.IsRunning||dot.Content!=ball)throw new Exception("finish opening");
+        panel.Hide();FoldAtEdge();FinishAnimation();
+        if(clock.IsRunning||dot.Content==ball)throw new Exception("finish folding");
         File.Delete(path);File.Delete(path+".bak");
     }
     [STAThread] static int Main(string[] args) {

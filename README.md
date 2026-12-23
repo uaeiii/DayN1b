@@ -6,6 +6,12 @@ Windows 桌面上的一颗待办球。鼠标移入展开，移开收起。球上
 
 [下载 Windows 版 DeskDot.exe](https://github.com/uaeiii/DeskDot/releases/latest/download/DeskDot.exe) · [版本记录](https://github.com/uaeiii/DeskDot/releases)
 
+## v1.3.0 贴边动画
+
+鼠标移到细条上，细条会向外拉伸成圆球，轻轻回弹，清单随之滑入。移开鼠标后，圆球会收回屏幕边缘。收回途中再次悬停，动画会从当前形状反向展开。
+
+![贴边细条弹出和收回的动画](motion.gif)
+
 ## 使用
 
 - 初次启动只有「我的清单」。点标签栏右侧的 ＋ 新建清单，点击下方粗体标题改名。标签太多时，在标签栏滚动鼠标滚轮。

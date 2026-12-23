@@ -12,6 +12,7 @@ using System.Windows.Threading;
 using System.Web.Script.Serialization;
 using Forms = System.Windows.Forms;
 
+[assembly:System.Reflection.AssemblyVersion("1.1.0.0")]
 public class Todo {
     public string Text = "";
     public bool Done;
@@ -25,15 +26,19 @@ public class Data {
     public int Index;
     public double X, Y;
     public bool Placed;
+    public bool Pin=true, Magnet=true;
+    public double Width=380, Height=446;
+    public int Mods=3, KeyCode=32;
 }
 
 class DeskDot {
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x,int y,int w,int h,uint flags);
     [StructLayout(LayoutKind.Sequential)]
     struct Pos { public IntPtr hwnd, after; public int x,y,w,h; public uint flags; }
-    // Pin both windows to the bottom even during activation or text entry.
-    static IntPtr Layer(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled) {
-        if(msg==0x46) {
+    // Enforce desktop order only outside pinned and temporary foreground mode.
+    IntPtr Layer(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled) {
+        if(msg==0x312 && HotId!=0 && wp.ToInt32()==HotId){Summon();handled=true;}
+        if(msg==0x46 && !front) {
             var p=(Pos)Marshal.PtrToStructure(lp,typeof(Pos));
             if((p.flags & 4)==0) {
                 p.after=new IntPtr(1);
@@ -42,7 +47,7 @@ class DeskDot {
         }
         return IntPtr.Zero;
     }
-    static Window Surface(int w,int h) {
+    Window Surface(int w,int h) {
         var win=new Window{Title="DeskDot",Width=w,Height=h,WindowStyle=WindowStyle.None,
             AllowsTransparency=true,Background=Brushes.Transparent,ResizeMode=ResizeMode.NoResize,
             ShowActivated=false, ShowInTaskbar=false,FontFamily=new FontFamily("Microsoft YaHei UI"),
@@ -50,13 +55,15 @@ class DeskDot {
         win.SourceInitialized+=delegate {
             var handle=new WindowInteropHelper(win).Handle;
             HwndSource.FromHwnd(handle).AddHook(Layer);
-            SetWindowPos(handle,new IntPtr(1),0,0,0,0,19);
+            SetWindowPos(handle,new IntPtr(front?-1:1),0,0,0,0,19);
         };
         return win;
     }
     static Brush ColorOf(string s) { return (Brush)new BrushConverter().ConvertFromString(s); }
     static Brush Ink=ColorOf("#192D36"), Teal=ColorOf("#007D71"), Muted=ColorOf("#667B84"), Mist=ColorOf("#EDF4F4");
-    Window dot=Surface(54,54), panel=Surface(380,446);
+    Window dot, panel;
+    bool front=true;
+    DeskDot(){dot=Surface(54,54);panel=Surface(380,446);}
     TextBlock badge=Label("",19), status=Label("",12);
     StackPanel tabs=new StackPanel{Orientation=Orientation.Horizontal}, rows=new StackPanel();
     ScrollViewer strip=new ScrollViewer(), list=new ScrollViewer();
@@ -114,23 +121,21 @@ class DeskDot {
         badge.Text=n==0?"✓":n>99?"99+":n.ToString();
         status.Text=Current.Items.Count(i=>i.Done)+" / "+Current.Items.Count+" 已完成";
     }
-    bool Confirm(string s) {
-        dialog=true;
-        try{return MessageBox.Show(s,"DeskDot",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;}
-        finally{dialog=false;leave=DateTime.UtcNow;}
-    }
     void ShowTabs() {
         tabs.Children.Clear();
         foreach(var sheet in data.Tabs) {
             var b=Btn("",sheet.Title,delegate{Select(sheet);});
             b.Content=new TextBlock{Text=String.IsNullOrWhiteSpace(sheet.Title)?"未命名":sheet.Title,
                 MaxWidth=105,TextTrimming=TextTrimming.CharacterEllipsis,FontSize=13};
-            b.Margin=new Thickness(0,0,3,0);
-            tabs.Children.Add(b);
-            if(sheet==Current){b.Background=Brushes.White;b.Foreground=Teal;b.FontWeight=FontWeights.Bold;}
+            var x=Btn("×","删除清单 · "+sheet.Title,delegate{RemoveTab(sheet);});
+            x.MinWidth=23;x.Padding=new Thickness(3,0,5,0);
+            var tab=Box(Line(b,x),sheet==Current?Brushes.White:Brushes.Transparent,7,0);
+            tab.Margin=new Thickness(0,0,3,0);
+            tabs.Children.Add(tab);
+            if(sheet==Current){b.Foreground=Teal;b.FontWeight=FontWeights.Bold;}
         }
         strip.UpdateLayout();
-        ((Button)tabs.Children[data.Index]).BringIntoView();
+        ((Border)tabs.Children[data.Index]).BringIntoView();
     }
     void Select(Sheet sheet) {
         loading=true;
@@ -143,9 +148,13 @@ class DeskDot {
         var s=new Sheet{Title="新清单 "+(data.Tabs.Count+1)};
         data.Tabs.Add(s);Select(s);name.Focus();name.SelectAll();
     }
-    void RemoveTab() {
-        if(data.Tabs.Count==1 || !Confirm("删除「"+Current.Title+"」及其中的待办和备忘？"))return;
-        data.Tabs.RemoveAt(data.Index);Select(data.Tabs[Math.Min(data.Index,data.Tabs.Count-1)]);
+    void RemoveTab(Sheet sheet) {
+        var keep=Current;
+        int index=data.Tabs.IndexOf(sheet);
+        if(index<0)return;
+        data.Tabs.RemoveAt(index);
+        if(data.Tabs.Count==0)data.Tabs.Add(new Sheet());
+        Select(keep==sheet?data.Tabs[Math.Min(index,data.Tabs.Count-1)]:keep);
     }
     void Add() {
         if(input.Text.Trim().Length==0)return;
@@ -166,7 +175,7 @@ class DeskDot {
             style();
             check.Click+=delegate{item.Done=check.IsChecked==true;style();Count();Changed();};
             edit.TextChanged+=delegate{item.Text=edit.Text;Changed();};
-            var del=Btn("×","删除待办",delegate{if(Confirm("删除这条待办？")){Current.Items.Remove(item);RenderRows();Changed();}});
+            var del=Btn("×","删除待办",delegate{Current.Items.Remove(item);RenderRows();Changed();});
             var line=Line(edit,del);DockPanel.SetDock(check,Dock.Left);line.Children.Insert(0,check);
             line.MinHeight=38;
             rows.Children.Add(new Border{Child=line,BorderBrush=Mist,BorderThickness=new Thickness(0,0,0,1)});
@@ -186,8 +195,7 @@ class DeskDot {
         name.FontWeight=FontWeights.Bold;name.FontSize=20;name.MaxLength=40;name.ToolTip="点击修改标签名";
         name.TextChanged+=delegate{if(!loading){Current.Title=name.Text;ShowTabs();Changed();}};
         name.KeyDown+=(s,e)=>{if(e.Key==Key.Enter)input.Focus();};
-        var close=Btn("×","删除当前标签页（保留最后一页）",RemoveTab);
-        var head=Line(name,close,status);head.Margin=new Thickness(0,12,0,10);
+        var head=Line(name,status);head.Margin=new Thickness(0,12,0,10);
         DockPanel.SetDock(head,Dock.Top);body.Children.Add(head);
         input.TextChanged+=delegate{if(!loading){Current.Draft=input.Text;Changed();}};
         input.KeyDown+=(s,e)=>{if(e.Key==Key.Enter){Add();e.Handled=true;}};
@@ -212,16 +220,150 @@ class DeskDot {
         orb.BorderThickness=new Thickness(2);orb.BorderBrush=Brushes.White;
         dot.Content=orb;dot.Cursor=Cursors.Hand;
         dot.MouseEnter+=delegate{if(!pressed)Expand();};
-        dot.MouseLeftButtonDown+=(s,e)=>{start=CursorPoint();offset=e.GetPosition(dot);pressed=true;dot.CaptureMouse();};
+        dot.MouseLeftButtonDown+=(s,e)=>{
+            start=CursorPoint();offset=e.GetPosition(dot);pressed=dot.CaptureMouse();
+        };
         dot.MouseMove+=delegate{
             if(!pressed)return;
             var p=CursorPoint();
             if(!dragging && (p-start).Length<4)return;
-            dragging=true;panel.Hide();dot.Left=p.X-offset.X;dot.Top=p.Y-offset.Y;
+            dragging=true;panel.Hide();SetFront(true);
+            dot.Left=p.X-offset.X;dot.Top=p.Y-offset.Y;
         };
-        dot.LostMouseCapture+=delegate{if(pressed){pressed=false;if(dragging)Place(true);dragging=false;}};
-        dot.MouseLeftButtonUp+=delegate{dot.ReleaseMouseCapture();Expand();};
-        dot.MouseRightButtonUp+=delegate{if(Confirm("退出 DeskDot？清单会自动保存。"))Quit();};
+        dot.MouseLeftButtonUp+=delegate{FinishMove(true);};
+        dot.LostMouseCapture+=delegate{FinishMove(false);};
+        dot.MouseRightButtonUp+=delegate{Settings();};
+        EnableResize();
+    }
+    void FinishMove(bool released) {
+        if(!pressed)return;
+        pressed=false;
+        bool moved=dragging;
+        dragging=false;
+        if(moved){
+            // Use the release coordinates even if Windows coalesced the last mouse move.
+            var p=CursorPoint();
+            dot.Left=p.X-offset.X;dot.Top=p.Y-offset.Y;
+            Place(data.Magnet);Flush();
+        }
+        if(dot.IsMouseCaptured)dot.ReleaseMouseCapture();
+        if(moved)SetFront(data.Pin);
+        else if(released)Summon();
+    }
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mods,uint key);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
+    int HotId;
+    bool Bind(int mods,int key) {
+        var hwnd=new WindowInteropHelper(dot).Handle;
+        if(HotId!=0 && data.Mods==mods && data.KeyCode==key)return true;
+        int next=HotId==1?2:1;
+        if(!RegisterHotKey(hwnd,next,(uint)(mods|0x4000),(uint)key))return false;
+        if(HotId!=0)UnregisterHotKey(hwnd,HotId);
+        HotId=next;data.Mods=mods;data.KeyCode=key;Changed();return true;
+    }
+    void RaiseDot() {
+        if(front)SetWindowPos(new WindowInteropHelper(dot).Handle,new IntPtr(-1),0,0,0,0,19);
+    }
+    void SetFront(bool value) {
+        if(front==value)return;
+        front=value;
+        foreach(var win in new[]{panel,dot}) {
+            var h=new WindowInteropHelper(win).Handle;
+            if(h!=IntPtr.Zero)SetWindowPos(h,new IntPtr(value?-1:1),0,0,0,0,19);
+        }
+    }
+    void Summon() {
+        if(dialog||pressed||edges!=0)return;
+        SetFront(true);Expand();
+        panel.Activate();input.Focus();RaiseDot();lastKey=DateTime.UtcNow;
+    }
+    string Shortcut(){
+        return ((data.Mods&2)!=0?"Ctrl + ":"")+((data.Mods&1)!=0?"Alt + ":"")+
+            ((data.Mods&4)!=0?"Shift + ":"")+KeyInterop.KeyFromVirtualKey(data.KeyCode);
+    }
+    void Settings() {
+        if(dialog)return;
+        dialog=true;panel.Hide();
+        var win=new Window{Title="DeskDot  ·  设置",Width=330,SizeToContent=SizeToContent.Height,
+            WindowStyle=WindowStyle.ToolWindow,ResizeMode=ResizeMode.NoResize,Topmost=true,
+            ShowInTaskbar=false,FontFamily=dot.FontFamily,FontSize=14,Foreground=Ink};
+        var a=Area();
+        win.Left=Clamp(dot.Left+64+330<=a.Right?dot.Left+64:dot.Left-340,a.Left,a.Right-330);
+        win.Top=Clamp(dot.Top-20,a.Top,a.Bottom-350);
+        var stack=new StackPanel{Margin=new Thickness(22,16,22,18)};
+        win.Content=stack;
+        var pin=new CheckBox{Content="悬浮球置顶",IsChecked=data.Pin,Margin=new Thickness(0,6,0,12)};
+        var snap=new CheckBox{Content="自动贴边",IsChecked=data.Magnet,Margin=new Thickness(0,0,0,18)};
+        pin.Click+=delegate{data.Pin=pin.IsChecked==true;SetFront(data.Pin);Changed();};
+        snap.Click+=delegate{data.Magnet=snap.IsChecked==true;Changed();};
+        stack.Children.Add(pin);stack.Children.Add(snap);
+        stack.Children.Add(Label("唤出清单的全局快捷键",13));
+        bool recording=false;
+        var key=Btn(Shortcut(),"点击后按下新快捷键",delegate{});
+        key.Background=Mist;key.Foreground=Teal;key.Margin=new Thickness(0,8,0,6);
+        key.Click+=delegate{recording=true;key.Content="请按下快捷键…";};
+        stack.Children.Add(key);
+        var tip=Label("点击上方修改，Esc 取消录入",12);
+        tip.TextWrapping=TextWrapping.Wrap;stack.Children.Add(tip);
+        win.PreviewKeyDown+=(s,e)=>{
+            if(!recording){if(e.Key==Key.Escape)win.Close();return;}
+            e.Handled=true;
+            var k=e.Key==Key.System?e.SystemKey:e.Key;
+            if(k==Key.Escape){recording=false;key.Content=Shortcut();tip.Text="已取消修改";return;}
+            if(k>=Key.LeftShift && k<=Key.RightAlt || k==Key.LWin||k==Key.RWin)return;
+            int mods=(int)Keyboard.Modifiers;
+            if((mods&8)!=0 || k==Key.F12 || ((mods&3)==0 && (k<Key.F1||k>Key.F11))) {
+                tip.Text="请用 Ctrl 或 Alt 组合键，或单独按 F1–F11";return;
+            }
+            if(!Bind(mods,KeyInterop.VirtualKeyFromKey(k))){tip.Text="快捷键已被占用，请换一个";return;}
+            recording=false;key.Content=Shortcut();tip.Text="已保存新快捷键";
+        };
+        var exit=Btn("退出 DeskDot","保存并退出",delegate{win.Close();Quit();});
+        exit.Foreground=Brushes.Firebrick;
+        var done=Btn("完成","保存并关闭",delegate{win.Close();});
+        done.Background=Teal;done.Foreground=Brushes.White;done.Width=78;
+        var foot=Line(exit,done);foot.Margin=new Thickness(0,20,0,0);stack.Children.Add(foot);
+        win.Closed+=delegate{dialog=false;SetFront(data.Pin);Flush();};
+        win.Show();win.Activate();
+    }
+    int edges;
+    Rect original;
+    Point anchor;
+    int Hit(Point p){
+        return (p.X<9?1:p.X>panel.ActualWidth-9?2:0) |
+               (p.Y<9?4:p.Y>panel.ActualHeight-9?8:0);
+    }
+    void Resize(Vector delta){
+        var a=Area();
+        double l=original.Left,r=original.Right,t=original.Top,b=original.Bottom;
+        if((edges&1)!=0)l=Clamp(l+delta.X,a.Left,r-300);
+        if((edges&2)!=0)r=Clamp(r+delta.X,l+300,a.Right);
+        if((edges&4)!=0)t=Clamp(t+delta.Y,a.Top,b-350);
+        if((edges&8)!=0)b=Clamp(b+delta.Y,t+350,a.Bottom);
+        panel.Left=l;panel.Top=t;
+        data.Width=panel.Width=r-l;data.Height=panel.Height=b-t;
+    }
+    void EnableResize(){
+        panel.PreviewMouseLeftButtonDown+=(s,e)=>{
+            edges=Hit(e.GetPosition(panel));if(edges==0)return;
+            anchor=CursorPoint();original=new Rect(panel.Left,panel.Top,panel.Width,panel.Height);
+            if(!panel.CaptureMouse())edges=0;
+            e.Handled=true;
+        };
+        panel.PreviewMouseMove+=(s,e)=>{
+            if(edges!=0){Resize(CursorPoint()-anchor);return;}
+            int h=Hit(e.GetPosition(panel));
+            panel.Cursor=h==0?null:h<=2?Cursors.SizeWE:h==4||h==8?Cursors.SizeNS:
+                h==5||h==10?Cursors.SizeNWSE:Cursors.SizeNESW;
+        };
+        panel.PreviewMouseLeftButtonUp+=(s,e)=>{
+            if(edges==0)return;
+            Resize(CursorPoint()-anchor);panel.ReleaseMouseCapture();e.Handled=true;
+        };
+        panel.LostMouseCapture+=delegate{
+            if(edges==0)return;
+            edges=0;leave=DateTime.UtcNow;Changed();RaiseDot();
+        };
     }
     bool quitting;
     void Quit(){quitting=true;Flush();Application.Current.Shutdown();}
@@ -232,8 +374,8 @@ class DeskDot {
     }
     static double Clamp(double x,double min,double max){return Math.Max(min,Math.Min(max,x));}
     static double Snap(double x,double lo,double hi,bool snap) {
-        if(snap && x-lo<=24)return lo;
-        if(snap && hi-x<=24)return hi;
+        if(snap && x-lo<=48)return lo;
+        if(snap && hi-x<=48)return hi;
         return Clamp(x,lo,hi);
     }
     void Place(bool snap) {
@@ -243,13 +385,13 @@ class DeskDot {
         data.Placed=true;Changed();
     }
     void Expand() {
-        if(dragging||dialog)return;
+        if(dragging||dialog||panel.IsVisible)return;
         var a=Area();
-        panel.Width=Math.Min(380,a.Width);panel.Height=Math.Min(446,a.Height);
+        panel.Width=Math.Min(data.Width,a.Width);panel.Height=Math.Min(data.Height,a.Height);
         panel.Left=Clamp(dot.Left+64+panel.Width<=a.Right?dot.Left+64:dot.Left-panel.Width-10,a.Left,a.Right-panel.Width);
         panel.Top=Clamp(dot.Top-16,a.Top,a.Bottom-panel.Height);
         leave=DateTime.UtcNow;
-        panel.Show();ShowTabs();
+        panel.Show();ShowTabs();RaiseDot();
     }
     void Reset(){
         dot.Left=SystemParameters.WorkArea.Right-82;dot.Top=SystemParameters.WorkArea.Top+100;
@@ -259,7 +401,7 @@ class DeskDot {
         file=path;
         data=File.Exists(file)?json.Deserialize<Data>(File.ReadAllText(file)):new Data();
         save.Tick+=delegate{Flush();};
-        Build();Select(Current);
+        front=data.Pin;Build();Select(Current);
         var src=HwndSource.FromHwnd(new WindowInteropHelper(dot).EnsureHandle());
         scale=src.CompositionTarget.TransformToDevice.M11;
         if(data.Placed){dot.Left=data.X;dot.Top=data.Y;Place(false);}else Reset();
@@ -267,15 +409,19 @@ class DeskDot {
     void Run(){
         var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskDot");
         Directory.CreateDirectory(dir);Init(Path.Combine(dir,"lists.json"));
+        if(!Bind(data.Mods,data.KeyCode))
+            MessageBox.Show("快捷键已被占用。请右键悬浮球，在设置里更换快捷键。","DeskDot");
         tray=new Forms.NotifyIcon{Text="DeskDot · 桌面清单",Icon=System.Drawing.SystemIcons.Application,Visible=true};
         var menu=new Forms.ContextMenuStrip();
+        menu.Items.Add("设置",null,delegate{Settings();});
         menu.Items.Add("重置悬浮球位置",null,delegate{Reset();panel.Hide();});
         menu.Items.Add("退出 DeskDot",null,delegate{Quit();});
         tray.ContextMenuStrip=menu;
         Application.Current.Exit+=delegate{Flush();tray.Dispose();};
         var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(120)};
         timer.Tick+=delegate{
-            if(!panel.IsVisible||dialog||pressed)return;
+            if(dialog||pressed||edges!=0)return;
+            if(!panel.IsVisible){if(!data.Pin && front)SetFront(false);return;}
             if(panel.IsMouseOver||dot.IsMouseOver|| (DateTime.UtcNow-lastKey).TotalSeconds<2)
                 leave=DateTime.UtcNow;
             else if((DateTime.UtcNow-leave).TotalMilliseconds>480)panel.Hide();
@@ -296,17 +442,43 @@ class DeskDot {
     void Test() {
         var path=Path.GetTempFileName();File.Delete(path);Init(path);
         if(data.Tabs.Count!=1)throw new Exception("tabs");
-                var normal=new Window{Width=100,Height=100,ShowActivated=false,ShowInTaskbar=false};
+        var normal=new Window{Width=100,Height=100,ShowActivated=false,ShowInTaskbar=false};
         normal.Show();
         dot.Show();Expand();panel.UpdateLayout();
+        if(!data.Pin||!data.Magnet)throw new Exception("default switches");
+        CheckLayer(normal,dot);CheckLayer(normal,panel);
+        data.Pin=false;SetFront(false);
         CheckLayer(dot,normal);CheckLayer(panel,normal);
+        SetFront(true);CheckLayer(normal,dot);CheckLayer(normal,panel);
+        SetFront(false);
+        var a=Area();
+        dot.Left=a.Right-80;dot.Top=a.Top+20;Place(true);
+        if(Math.Abs(dot.Left-(a.Right-54))>0.7||Math.Abs(dot.Top-(a.Top))>0.7)throw new Exception("snap");
+        dot.Left=a.Left+20;dot.Top=a.Bottom-75;Place(false);
+        if(Math.Abs(dot.Left-(a.Left+20))>0.7||Math.Abs(dot.Top-(a.Bottom-75))>0.7)throw new Exception("off");
+        Place(true);
+        if(Math.Abs(dot.Left-(a.Left))>0.7||Math.Abs(dot.Top-(a.Bottom-54))>0.7)throw new Exception("snap2");
+        Reset();panel.Hide();Expand();
+        original=new Rect(a.Left+50,a.Top+50,380,446);edges=10;Resize(new Vector(30,20));
+        if(data.Width!=410||data.Height!=466)throw new Exception("resize");
+        edges=5;original=new Rect(panel.Left,panel.Top,panel.Width,panel.Height);Resize(new Vector(30,20));edges=0;
+        if(data.Width!=380||data.Height!=446)throw new Exception("resize2");
+        NewTab();var selected=Current;RemoveTab(data.Tabs[0]);
+        if(Current!=selected)throw new Exception("background tab");
+        input.Text="temp";Add();
+        ((Button)((DockPanel)((Border)rows.Children[0]).Child).Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(Current.Items.Count!=0)throw new Exception("delete");
+        RemoveTab(selected);if(Current==selected||data.Tabs.Count!=1)throw new Exception("last");
+        if(!Bind(7,0x77)||!Bind(7,0x78))throw new Exception("hotkey");
+        UnregisterHotKey(new WindowInteropHelper(dot).Handle,HotId);
+        HotId=0;
         input.Text="测试";Add();note.Text="第一行\n第二行";input.Text="草稿";
         NewTab();name.Text="购物";input.Text="牛奶";Add();Current.Items[0].Done=true;RenderRows();
         Select(data.Tabs[0]);Flush();
         var copy=json.Deserialize<Data>(File.ReadAllText(path));
         if(copy.Tabs.Count!=2||copy.Tabs[1].Title!="购物"||!copy.Tabs[1].Items[0].Done||input.Text!="草稿"||
            note.Text.Length<5||badge.Text!="1"||Snap(22,0,500,true)!=0||Snap(488,0,500,true)!=500||
-           Snap(33,0,500,true)!=33||Snap(15,0,500,false)!=15)throw new Exception("state");
+           Snap(53,0,500,true)!=53||Snap(15,0,500,false)!=15)throw new Exception("state");
         CheckLayer(panel,normal);
         name.Text="今天";note.Text="周五下午三点开会，提前准备好资料。";
         Current.Items[0].Text="整理本周工作报告";
@@ -342,4 +514,3 @@ class DeskDot {
         }
     }
 }
-

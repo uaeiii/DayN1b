@@ -12,8 +12,8 @@ using Forms = System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("DayN1b")]
 [assembly:System.Reflection.AssemblyProduct("DayN1b")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) 2026 uaeiii")]
-[assembly:System.Reflection.AssemblyVersion("2.1.0.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("2.1.0")]
+[assembly:System.Reflection.AssemblyVersion("2.2.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("2.2.0")]
 partial class DayN1b {
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x,int y,int w,int h,uint flags);
     [StructLayout(LayoutKind.Sequential)]
@@ -173,7 +173,7 @@ partial class DayN1b {
     }
     void Settings() {
         if(dialog)return;
-        dialog=true;panel.Hide();Reveal();
+        dialog=true;panel.Hide();Reveal();RefreshThemes();
         var win=new Window{Title="DayN1b  ·  设置",Width=330,SizeToContent=SizeToContent.Height,
             WindowStyle=WindowStyle.ToolWindow,ResizeMode=ResizeMode.NoResize,Topmost=true,
             ShowInTaskbar=false,FontFamily=dot.FontFamily,FontSize=14,Foreground=Ink,Background=Paper};
@@ -215,6 +215,9 @@ partial class DayN1b {
         exit.Foreground=Danger;
         var done=Btn("完成","保存并关闭",delegate{win.Close();});
         done.Background=Accent;done.Foreground=OnAccent;done.Width=78;
+        var shortcut=Btn("创建桌面快捷方式","将 DayN1b 快捷方式放到当前用户桌面",delegate{CreateDesktopLink(win);});
+        shortcut.Background=Mist;shortcut.Foreground=Accent;shortcut.Margin=new Thickness(0,12,0,0);
+        stack.Children.Add(shortcut);
         var foot=Line(exit,done);foot.Margin=new Thickness(0,20,0,0);stack.Children.Add(foot);
         win.Closed+=delegate{dialog=false;ArmHide();SetFront(data.Pin);Flush();};
         win.Show();win.Activate();
@@ -318,7 +321,7 @@ partial class DayN1b {
         file=path;
         data=File.Exists(file)?json.Deserialize<Data>(File.ReadAllText(file)):new Data();
         save.Tick+=delegate{Flush();};
-        front=data.Pin;PaintSkin(FindSkin(data.Theme));Build();
+        Skins=ReadThemes(ThemeFolder);front=data.Pin;PaintSkin(FindSkin(data.Theme));Build();
         var src=HwndSource.FromHwnd(new WindowInteropHelper(dot).EnsureHandle());
         scale=src.CompositionTarget.TransformToDevice.M11;
         if(data.Placed){dot.Left=data.X;dot.Top=data.Y;Place(false);}else Reset();
@@ -335,7 +338,7 @@ partial class DayN1b {
         tray=new Forms.NotifyIcon{Text="DayN1b · 桌面清单",Icon=icon,Visible=true};
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("设置",null,delegate{Settings();});
-        menu.Items.Add("DayN1b 2.1.0 · 许可证",null,delegate{
+        menu.Items.Add("DayN1b 2.2.0 · 许可证",null,delegate{
             var viewer=new Window{Title="DayN1b · MITNC-1.0",Width=680,Height=510,WindowStartupLocation=WindowStartupLocation.CenterScreen};
             viewer.Content=new TextBox{Text=LicenseText(),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,
                 Padding=new Thickness(16),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,FontSize=14};

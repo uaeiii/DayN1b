@@ -21,11 +21,13 @@ partial class DayN1b {
     }
     FrameworkElement StyleSetting(Window owner){
         var value=Caption(skin.Name,14,Ink,true);
+        value.MaxWidth=108;value.TextTrimming=TextTrimming.CharacterEllipsis;
         var icon=Swatch(skin,20);icon.Margin=new Thickness(0,0,7,0);
         var current=Label("当前风格",13);current.Margin=new Thickness(0,0,12,0);
         var row=new StackPanel{Orientation=Orientation.Horizontal};
         row.Children.Add(current);row.Children.Add(icon);row.Children.Add(value);
         var change=Btn("更换","更换风格",delegate{
+            RefreshThemes();
             var picker=NewPicker(owner);
             picker.ShowDialog();
             value.Text=skin.Name;icon.Background=skin.Orb;icon.BorderBrush=skin.Rim;
@@ -62,15 +64,24 @@ partial class DayN1b {
         public Picker(DayN1b owner,Window dialog){
             app=owner;window=dialog;
             Width=650;
-            var heading=Line(Caption("选择风格",22,Ink,true),Caption("使用中  ·  "+owner.skin.Name,13,Muted));
+            var folder=Btn("打开皮肤文件夹","增删 JSON 后重新打开风格选择窗口",delegate{app.OpenThemeFolder(window);});
+            folder.Background=Mist;folder.Foreground=Accent;
+            var heading=Line(Caption("选择风格",22,Ink,true),folder);
             heading.Margin=new Thickness(0,0,0,16);
             Children.Add(heading);
             var content=new DockPanel();
             var menu=new StackPanel{Width=332};
             menu.Children.Add(Choice(0));
-            var grid=new System.Windows.Controls.Primitives.UniformGrid{Rows=5,Columns=2};
+            var grid=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
             for(int i=1;i<Skins.Length;i++)grid.Children.Add(Choice(i));
-            menu.Children.Add(grid);
+            var scroll=new ScrollViewer{Height=300,Content=grid,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            if(Skins.Length==1){
+                var empty=Caption("没有其他皮肤。将 JSON 文件放入 theme 文件夹后，再次打开此窗口。",13,Muted);
+                empty.TextWrapping=TextWrapping.Wrap;empty.Margin=new Thickness(12,22,12,0);
+                scroll.Content=empty;
+            }
+            menu.Children.Add(scroll);
             preview.Width=294;preview.Margin=new Thickness(0,0,24,0);
             preview.BorderThickness=new Thickness(1);
             content.Children.Add(preview);content.Children.Add(menu);
@@ -85,13 +96,15 @@ partial class DayN1b {
             foot.Margin=new Thickness(0,18,0,0);
             Children.Add(foot);
             Choose(Array.IndexOf(Skins,app.skin));
+            Loaded+=delegate{choices[selected].BringIntoView();};
         }
         Button Choice(int index){
             var style=Skins[index];
             var chip=Swatch(style,28);chip.Margin=new Thickness(0,0,9,0);
             var row=new StackPanel{Orientation=Orientation.Horizontal};
             row.Children.Add(chip);
-            row.Children.Add(Caption(style.Name,13,Ink,true));
+            var label=Caption(style.Name,13,Ink,true);label.MaxWidth=76;label.TextTrimming=TextTrimming.CharacterEllipsis;
+            row.Children.Add(label);
             if(index==0){
                 var tag=Caption("默认",11,Muted);tag.Margin=new Thickness(9,0,0,0);row.Children.Add(tag);
             }
@@ -99,7 +112,7 @@ partial class DayN1b {
             check.Visibility=Visibility.Hidden;
             var tile=choices[index]=Box(Line(row,check),Paper,10,0);
             tile.Padding=new Thickness(10,0,9,0);
-            tile.Width=index==0?324:158;tile.Height=52;
+            tile.Width=index==0?324:(Skins.Length>11?148:158);tile.Height=52;
             tile.BorderThickness=new Thickness(1);tile.BorderBrush=Outline;
             var button=Btn("",style.Name,delegate{Choose(index);});
             button.Content=tile;

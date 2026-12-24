@@ -89,9 +89,13 @@ partial class DayN1b {
         using(var f=File.Create(filename))encoder.Save(f);
     }
     void TestSkins(){
-        if(Skins.Length!=11||FindSkin(null)!=Skins[0]||FindSkin("unknown")!=Skins[0]||
+        if(Skins.Length<1||FindSkin(null)!=Skins[0]||FindSkin("#missing")!=Skins[0]||
            FindSkin(json.Deserialize<Data>("{}").Theme)!=Skins[0])throw new Exception("theme compatibility");
         var before=json.Serialize(data);
+        data.Theme="#missing";
+        RefreshThemes();
+        if(skin!=Classic)throw new Exception("missing theme fallback");
+        data.Theme=Classic.Id;
         var editor=input;
         var sample=new Picker(this,null);
         var frame=Box(sample,Paper,0,24);
@@ -100,10 +104,10 @@ partial class DayN1b {
             sample.Choose(i);frame.UpdateLayout();
             if(FindSkin(Skins[i].Id)!=Skins[i]||before!=json.Serialize(data)||skin!=Skins[0])
                 throw new Exception("preview must be isolated");
-            if(i==9)Capture(frame,"styles.png");
+            if(i==Math.Min(9,Skins.Length-1))Capture(frame,"styles.png");
         }
         using(File.Open(file,FileMode.Open,FileAccess.Read,FileShare.None)){
-            if(ApplySkin(Skins[1])||skin!=Skins[0]||before!=json.Serialize(data))throw new Exception("rollback");
+            if((Skins.Length>1 && ApplySkin(Skins[1]))||skin!=Skins[0]||before!=json.Serialize(data))throw new Exception("rollback");
         }
         Flush();
         for(int i=1;i<=Skins.Length;i++){

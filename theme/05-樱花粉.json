@@ -1,0 +1,19 @@
+{
+  "id": "sakura",
+  "name": "樱花粉",
+  "radius": 24,
+  "paper": "FFFAFC",
+  "ink": "482439",
+  "muted": "89526B",
+  "toolbar": "FBE3EB",
+  "memo": "FFF0F5",
+  "border": "EDC1D2",
+  "accent": "AB345E",
+  "buttonText": "FFFFFF",
+  "rim": "FFE5F1",
+  "ballStart": "CF5883",
+  "ballEnd": "852352",
+  "edgeStart": "FFBFD9",
+  "edgeEnd": "D4427D",
+  "mark": "M40,18 Q31,17 32,10 Q39,9 40,18 M41,18 Q40,9 47,9 Q48,15 41,18 M43,18 Q49,12 54,16 Q52,20 43,18 M28,62 Q35,60 37,68 Q30,70 28,62"
+}

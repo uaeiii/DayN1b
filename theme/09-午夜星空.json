@@ -1,0 +1,19 @@
+{
+  "id": "night",
+  "name": "午夜星空",
+  "radius": 18,
+  "paper": "151F39",
+  "ink": "F1F5FF",
+  "muted": "A9BBE1",
+  "toolbar": "263554",
+  "memo": "1D2A47",
+  "border": "3E5277",
+  "accent": "FFCF79",
+  "buttonText": "342414",
+  "rim": "FFE2A3",
+  "ballStart": "394B95",
+  "ballEnd": "10162F",
+  "edgeStart": "FFD787",
+  "edgeEnd": "7992FF",
+  "mark": "M39,7 A7,7 0 1 0 47,16 A8,8 0 0 1 39,7 M25,13 L27,16 L25,19 L23,16 Z M53,11 L55,14 L53,17 L51,14 Z M36,62 L38,65 L36,68 L34,65 Z M48,60 L51,64 L48,68 L45,64 Z"
+}

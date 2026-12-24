@@ -1,0 +1,19 @@
+{
+  "id": "sky",
+  "name": "晴空蓝",
+  "radius": 20,
+  "paper": "F9FCFF",
+  "ink": "132F4A",
+  "muted": "486782",
+  "toolbar": "E0EFFF",
+  "memo": "EDF6FF",
+  "border": "BBD7F0",
+  "accent": "1465BE",
+  "buttonText": "FFFFFF",
+  "rim": "E3F6FF",
+  "ballStart": "3087CA",
+  "ballEnd": "163A99",
+  "edgeStart": "8FEAFF",
+  "edgeEnd": "2175FA",
+  "mark": "M25,17 Q25,14 30,14 Q33,7 39,13 Q44,12 45,17Z M44,67 Q44,63 48,63 Q51,57 55,62 Q59,62 59,67Z"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "lilac",
+  "name": "柔雾紫",
+  "radius": 24,
+  "paper": "FCFAFF",
+  "ink": "33254B",
+  "muted": "6B5683",
+  "toolbar": "EDE6FD",
+  "memo": "F5F0FF",
+  "border": "D7C9EE",
+  "accent": "7142B8",
+  "buttonText": "FFFFFF",
+  "rim": "EEE4FF",
+  "ballStart": "9168D7",
+  "ballEnd": "44338F",
+  "edgeStart": "E0BAFF",
+  "edgeEnd": "8969F7",
+  "mark": "M39,6 Q39,14 47,14 Q39,14 39,21 Q39,14 31,14 Q39,14 39,6 M51,10 L54,14 L51,18 L48,14 Z M40,60 L44,65 L40,70 L36,65 Z"
+}

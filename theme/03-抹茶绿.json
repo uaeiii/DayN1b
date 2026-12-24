@@ -1,0 +1,19 @@
+{
+  "id": "leaf",
+  "name": "抹茶绿",
+  "radius": 22,
+  "paper": "FAFCF4",
+  "ink": "233C2B",
+  "muted": "536951",
+  "toolbar": "E5EEDA",
+  "memo": "EDF4E3",
+  "border": "C4D6BA",
+  "accent": "396F40",
+  "buttonText": "FFFFFF",
+  "rim": "E8FBC7",
+  "ballStart": "6C953F",
+  "ballEnd": "164A37",
+  "edgeStart": "C6E88B",
+  "edgeEnd": "398960",
+  "mark": "M39,19 Q29,19 28,10 Q39,10 39,19 M40,19 Q40,9 52,9 Q51,18 40,19 M32,65 Q39,60 48,65 Q40,68 32,65"
+}

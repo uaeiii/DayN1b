@@ -1,0 +1,19 @@
+{
+  "id": "dusk",
+  "name": "落日橘",
+  "radius": 16,
+  "paper": "FFFCF6",
+  "ink": "462D22",
+  "muted": "815A48",
+  "toolbar": "FCE7D2",
+  "memo": "FFF3E5",
+  "border": "EAC5A3",
+  "accent": "B13D16",
+  "buttonText": "FFFFFF",
+  "rim": "FFE3B3",
+  "ballStart": "DD6222",
+  "ballEnd": "9E2643",
+  "edgeStart": "FFC957",
+  "edgeEnd": "F35C45",
+  "mark": "M33,18 A7,7 0 0 1 47,18 Z M28,19 H52 V20 H28 Z M23,63 Q30,60 40,63 T57,63 Q50,68 40,65 T23,63"
+}

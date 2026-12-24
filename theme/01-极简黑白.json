@@ -1,0 +1,19 @@
+{
+  "id": "mono",
+  "name": "极简黑白",
+  "radius": 4,
+  "paper": "FFFFFF",
+  "ink": "18181A",
+  "muted": "58585D",
+  "toolbar": "EFEFF0",
+  "memo": "F7F7F7",
+  "border": "CACACD",
+  "accent": "202024",
+  "buttonText": "FFFFFF",
+  "rim": "FFFFFF",
+  "ballStart": "3B3B40",
+  "ballEnd": "080809",
+  "edgeStart": "D5D5DC",
+  "edgeEnd": "444449",
+  "mark": "M33,14 H47 V15 H33 Z M33,65 H47 V66 H33 Z"
+}

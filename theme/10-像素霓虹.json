@@ -1,0 +1,19 @@
+{
+  "id": "neon",
+  "name": "像素霓虹",
+  "radius": 3,
+  "paper": "161525",
+  "ink": "F3EFFF",
+  "muted": "B7B3D7",
+  "toolbar": "30284C",
+  "memo": "221E39",
+  "border": "645791",
+  "accent": "52F9D4",
+  "buttonText": "0F2024",
+  "rim": "5BFFE5",
+  "ballStart": "743CA8",
+  "ballEnd": "10244E",
+  "edgeStart": "F757DD",
+  "edgeEnd": "4CF7E2",
+  "mark": "M28,14 H33 V19 H28 Z M34,9 H39 V14 H34 Z M41,9 H46 V14 H41 Z M47,14 H52 V19 H47 Z M28,62 H33 V67 H28 Z M35,62 H45 V67 H35 Z M47,62 H52 V67 H47 Z"
+}

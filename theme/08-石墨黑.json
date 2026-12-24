@@ -1,0 +1,19 @@
+{
+  "id": "graphite",
+  "name": "石墨黑",
+  "radius": 10,
+  "paper": "222327",
+  "ink": "F4F5F8",
+  "muted": "B2B6BF",
+  "toolbar": "36383E",
+  "memo": "2D2F34",
+  "border": "4B4D53",
+  "accent": "E4E7EC",
+  "buttonText": "1E2024",
+  "rim": "D5D9E2",
+  "ballStart": "42464F",
+  "ballEnd": "111216",
+  "edgeStart": "BAC4D3",
+  "edgeEnd": "586272",
+  "mark": "M32,12 H34 V17 H32 Z M39,9 H41 V17 H39 Z M46,12 H48 V17 H46 Z M33,65 H47 V66 H33 Z"
+}

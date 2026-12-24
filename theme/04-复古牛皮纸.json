@@ -1,0 +1,19 @@
+{
+  "id": "kraft",
+  "name": "复古牛皮纸",
+  "radius": 6,
+  "paper": "FFF5DE",
+  "ink": "473321",
+  "muted": "785F43",
+  "toolbar": "F3E2BE",
+  "memo": "F9EBCB",
+  "border": "D5B886",
+  "accent": "8C4926",
+  "buttonText": "FFFFFF",
+  "rim": "FFE5AF",
+  "ballStart": "A36B3A",
+  "ballEnd": "502A1C",
+  "edgeStart": "F4CE84",
+  "edgeEnd": "A2582D",
+  "mark": "M26,15 H37 V16 H26 Z M43,15 H54 V16 H43 Z M40,12 L43,15 L40,18 L37,15 Z M26,64 H54 V65 H26 Z"
+}

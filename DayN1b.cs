@@ -12,15 +12,15 @@ using Forms = System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("DayN1b")]
 [assembly:System.Reflection.AssemblyProduct("DayN1b")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) 2026 uaeiii")]
-[assembly:System.Reflection.AssemblyVersion("2.2.0.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("2.2.0")]
+[assembly:System.Reflection.AssemblyVersion("2.3.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("2.3.0")]
 partial class DayN1b {
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x,int y,int w,int h,uint flags);
     [StructLayout(LayoutKind.Sequential)]
     struct Pos { public IntPtr hwnd, after; public int x,y,w,h; public uint flags; }
     // Enforce desktop order only outside pinned and temporary foreground mode.
     IntPtr Layer(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled) {
-        if((msg==0x1e||msg==0x218) && dot.Content!=null)RefreshTime();
+        if((msg==0x1e||msg==0x218) && dot.Content!=null){RefreshTime();if(running)dot.Dispatcher.BeginInvoke(new Action(Poll));}
         if(msg==0x312 && HotId!=0 && wp.ToInt32()==HotId){Summon();handled=true;}
         if(msg==0x46 && !front) {
             var p=(Pos)Marshal.PtrToStructure(lp,typeof(Pos));
@@ -102,7 +102,7 @@ partial class DayN1b {
         var orb=Box(face,skin.Orb,Diameter/2,0);
         orb.BorderThickness=new Thickness(2);orb.BorderBrush=skin.Rim;
         ball=orb;
-        dot.Content=ball;dot.Cursor=Cursors.Hand;
+        dot.Width=dot.Height=data.Size;Put(ball);UpdateDial();EnableDrop();dot.Cursor=Cursors.Hand;
         dot.MouseEnter+=delegate{if(!pressed)Expand();};
         dot.MouseLeftButtonDown+=(s,e)=>{
             Reveal();
@@ -174,22 +174,29 @@ partial class DayN1b {
     void Settings() {
         if(dialog)return;
         dialog=true;panel.Hide();Reveal();RefreshThemes();
-        var win=new Window{Title="DayN1b  ·  设置",Width=330,SizeToContent=SizeToContent.Height,
+        var win=new Window{Title="DayN1b  ·  设置",Width=368,SizeToContent=SizeToContent.Height,
             WindowStyle=WindowStyle.ToolWindow,ResizeMode=ResizeMode.NoResize,Topmost=true,
             ShowInTaskbar=false,FontFamily=dot.FontFamily,FontSize=14,Foreground=Ink,Background=Paper};
         var a=Area();
-        win.Left=Clamp(dot.Left+Diameter+340<=a.Right?dot.Left+Diameter+10:dot.Left-340,a.Left,a.Right-330);
-        win.Top=Clamp(dot.Top-20,a.Top,a.Bottom-410);
+        win.MaxHeight=a.Height-12;
+        win.Left=Clamp(dot.Left+dot.Width+378<=a.Right?dot.Left+dot.Width+10:dot.Left-378,a.Left,a.Right-368);
+        win.SizeChanged+=delegate{win.Top=Clamp(win.Top,a.Top,a.Bottom-win.ActualHeight-6);};
+        win.Top=Clamp(dot.Top-20,a.Top,a.Bottom-448);
         var stack=new StackPanel{Margin=new Thickness(22,16,22,18)};
-        win.Content=stack;
+
         stack.Children.Add(StyleSetting(win));
         var pin=new CheckBox{Foreground=Ink,Content="悬浮球置顶",IsChecked=data.Pin,Margin=new Thickness(0,6,0,12)};
         var snap=new CheckBox{Foreground=Ink,Content="自动吸附",IsChecked=data.Magnet,Margin=new Thickness(0,0,0,12)};
-        var fold=new CheckBox{Foreground=Ink,Content="自动贴边（收成细条）",IsChecked=data.Fold,Margin=new Thickness(0,0,0,18)};
+        var fold=new CheckBox{Foreground=Ink,Content="自动贴边（按皮肤收起）",IsChecked=data.Fold,Margin=new Thickness(0,0,0,18)};
         pin.Click+=delegate{data.Pin=pin.IsChecked==true;SetFront(data.Pin);Changed();};
         snap.Click+=delegate{data.Magnet=snap.IsChecked==true;Changed();};
         fold.Click+=delegate{data.Fold=fold.IsChecked==true;Changed();};
         stack.Children.Add(pin);stack.Children.Add(snap);stack.Children.Add(fold);
+        var play=new CheckBox{Foreground=Ink,Content="插画皮肤动画",IsChecked=data.PetMotion,
+            ToolTip="单独控制彩色插画皮肤的动画，不更改 Windows 设置",Margin=new Thickness(0,0,0,14)};
+        play.Click+=delegate{data.PetMotion=play.IsChecked==true;face.EnableLife(data.PetMotion);if(cheer!=null)cheer.SetLoop(data.PetMotion);Changed();};
+        if(Skins.Any(option=>option.Animation!=null)||skin.Art!=null)stack.Children.Add(play);
+        BallOptions(win,stack);
         stack.Children.Add(Label("唤出清单的全局快捷键",13));
         bool recording=false;
         var key=Btn(Shortcut(),"点击后按下新快捷键",delegate{});
@@ -218,7 +225,7 @@ partial class DayN1b {
         var shortcut=Btn("创建桌面快捷方式","将 DayN1b 快捷方式放到当前用户桌面",delegate{CreateDesktopLink(win);});
         shortcut.Background=Mist;shortcut.Foreground=Accent;shortcut.Margin=new Thickness(0,12,0,0);
         stack.Children.Add(shortcut);
-        var foot=Line(exit,done);foot.Margin=new Thickness(0,20,0,0);stack.Children.Add(foot);
+        var foot=Line(exit,done);foot.Margin=new Thickness(0,20,0,0);SettingsPages(win,stack,foot);
         win.Closed+=delegate{dialog=false;ArmHide();SetFront(data.Pin);Flush();};
         win.Show();win.Activate();
     }
@@ -265,7 +272,7 @@ partial class DayN1b {
     void Quit(){quitting=true;Flush();Application.Current.Shutdown();}
     Point CursorPoint(){var p=Forms.Cursor.Position;return new Point(p.X/scale,p.Y/scale);}
     Rect Area() {
-        var a=Forms.Screen.FromPoint(new System.Drawing.Point((int)((dot.Left+Diameter/2)*scale),(int)((dot.Top+Diameter/2)*scale))).WorkingArea;
+        var a=Forms.Screen.FromPoint(new System.Drawing.Point((int)((dot.Left+dot.Width/2)*scale),(int)((dot.Top+dot.Height/2)*scale))).WorkingArea;
         return new Rect(a.X/scale,a.Y/scale,a.Width/scale,a.Height/scale);
     }
     static double Clamp(double x,double min,double max){return Math.Max(min,Math.Min(max,x));}
@@ -296,30 +303,30 @@ partial class DayN1b {
         if(comingFromEdge){face.Update(DateTime.Now);Animate(true);}
         var a=Area();
         panel.Width=Math.Min(data.Width,a.Width);panel.Height=Math.Min(data.Height,a.Height);
-        panel.Left=Clamp(dot.Left+Diameter+10+panel.Width<=a.Right?dot.Left+Diameter+10:dot.Left-panel.Width-10,a.Left,a.Right-panel.Width);
+        panel.Left=Clamp(dot.Left+dot.Width+10+panel.Width<=a.Right?dot.Left+dot.Width+10:dot.Left-panel.Width-10,a.Left,a.Right-panel.Width);
         panel.Top=Clamp(dot.Top-16,a.Top,a.Bottom-panel.Height);
 
         var card=(FrameworkElement)panel.Content;
         card.BeginAnimation(UIElement.OpacityProperty,null);
         card.RenderTransform=Transform.Identity;
-        if(comingFromEdge && clock.IsRunning) {
-            var duration=new Duration(TimeSpan.FromMilliseconds(185));
+        if((comingFromEdge && clock.IsRunning || skin.Art!=null) && MotionEnabled && !previewTest) {
+            var duration=new Duration(TimeSpan.FromMilliseconds(skin.Art==null?185:310));
             var ease=new System.Windows.Media.Animation.QuadraticEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseOut};
             var slide=new TranslateTransform();
             card.RenderTransform=slide;
             slide.BeginAnimation(TranslateTransform.XProperty,new System.Windows.Media.Animation.DoubleAnimation(
-                panel.Left<dot.Left?12:-12,0,duration){EasingFunction=ease});
+                (panel.Left<dot.Left?1:-1)*(skin.Art==null?12:24),0,duration){EasingFunction=skin.Art==null?(System.Windows.Media.Animation.IEasingFunction)ease:new System.Windows.Media.Animation.BackEase{Amplitude=.52,EasingMode=System.Windows.Media.Animation.EasingMode.EaseOut}});
             card.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(0,1,duration){EasingFunction=ease});
         }
         panel.Show();BringTabIntoView();RaiseDot();ArmHide();
     }
     void Reset(){
-        dot.Left=SystemParameters.WorkArea.Right-Diameter-28;dot.Top=SystemParameters.WorkArea.Top+100;
+        dot.Left=SystemParameters.WorkArea.Right-dot.Width-28;dot.Top=SystemParameters.WorkArea.Top+100;
         Place(false);ArmHide();
     }
     void Init(string path) {
         file=path;
-        data=File.Exists(file)?json.Deserialize<Data>(File.ReadAllText(file)):new Data();
+        data=File.Exists(file)?ReadData(file):new Data();
         save.Tick+=delegate{Flush();};
         Skins=ReadThemes(ThemeFolder);front=data.Pin;PaintSkin(FindSkin(data.Theme));Build();
         var src=HwndSource.FromHwnd(new WindowInteropHelper(dot).EnsureHandle());
@@ -330,15 +337,23 @@ partial class DayN1b {
         using(var reader=new StreamReader(typeof(DayN1b).Assembly.GetManifestResourceStream("DayN1b.LICENSE")))
             return reader.ReadToEnd();
     }
-    void Run(){
-        Init(DataPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
+    void Run(string[] args){
+        OpenStorage();
+        if(args.Length==2 && args[0]=="--skin"){
+            var requested=Skins.FirstOrDefault(option=>option.Id==args[1]);
+            if(requested!=null && !ApplySkin(requested))
+                MessageBox.Show("皮肤设置写入失败。","DayN1b");
+        }
         if(!Bind(data.Mods,data.KeyCode))
             MessageBox.Show("快捷键已被占用。请右键悬浮球，在设置里更换快捷键。","DayN1b");
         var icon=System.Drawing.Icon.ExtractAssociatedIcon(typeof(DayN1b).Assembly.Location);
         tray=new Forms.NotifyIcon{Text="DayN1b · 桌面清单",Icon=icon,Visible=true};
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("设置",null,delegate{Settings();});
-        menu.Items.Add("DayN1b 2.2.0 · 许可证",null,delegate{
+        menu.Items.Add("临时便签",null,delegate{Scratch();});
+        menu.Items.Add("专注与番茄钟",null,delegate{FocusPanel();});
+        menu.Items.Add("回收站",null,delegate{if(!dialog)OpenTrash();});
+        menu.Items.Add("DayN1b 2.3.0 · 许可证",null,delegate{
             var viewer=new Window{Title="DayN1b · MITNC-1.0",Width=680,Height=510,WindowStartupLocation=WindowStartupLocation.CenterScreen};
             viewer.Content=new TextBox{Text=LicenseText(),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,
                 Padding=new Thickness(16),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,FontSize=14};
@@ -349,6 +364,8 @@ partial class DayN1b {
         tray.ContextMenuStrip=menu;
         Application.Current.Exit+=delegate{StopTimers();Flush();tray.Dispose();menu.Dispose();icon.Dispose();};
         StartTimers();
+        dot.Loaded+=delegate{Poll();};
+        dot.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,new Action(ConfigureStartup));
         Application.Current.Run(dot);
     }
     [STAThread] static int Main(string[] args) {
@@ -364,7 +381,7 @@ partial class DayN1b {
                     bool available;
                     using(var legacy=new System.Threading.Mutex(true,"Local\\DeskDot.App.1",out available)){
                         if(!available){MessageBox.Show("请先退出旧版 DeskDot，再打开 DayN1b。","DayN1b");return 1;}
-                        new DayN1b().Run();
+                        new DayN1b().Run(args);
                     }
                 }
             }

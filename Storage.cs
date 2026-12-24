@@ -8,8 +8,21 @@ using System.Web.Script.Serialization;
 public class Todo {
     public string Text = "";
     public bool Done;
+    public string Link="";
+    // Local wall time for alarms, UTC for retention.
+    public long Due, Snooze, BeforeDone;
+    public int Repeat, Interval=1, MonthDay;
+    public bool Notified;
+}
+public class Deleted {
+    public long At;
+    public int Position;
+    public string Parent, Placeholder;
+    public Sheet Page;
+    public Todo Item;
 }
 public class Sheet {
+    public string Id=Guid.NewGuid().ToString("N");
     public string Title = "我的清单", Note = "", Draft = "";
     public ObservableCollection<Todo> Items = new ObservableCollection<Todo>();
 }
@@ -20,6 +33,12 @@ public class Data {
     public double X, Y;
     public bool Placed;
     public bool Pin=true, Magnet=true, Fold=true;
+    public bool PetMotion=true;
+    public bool Ring=true, RingAll, DoneLast;
+    public int Size=80, FocusMinutes=25, BreakMinutes=5;
+    public string Scratch="";
+    public long ScratchUntil;
+    public List<Deleted> Trash=new List<Deleted>();
     public double Width=380, Height=446;
     public int Mods=3, KeyCode=32;
 }
@@ -28,7 +47,45 @@ partial class DayN1b {
     Data data;
     Sheet Current { get {return data.Tabs[data.Index];} }
     string file;
-    JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
+    // Keep the same field names. Older builds already initialize absent optional fields.
+    // A sparse row avoids creating nine unused values for every ordinary task.
+    sealed class TaskJson : JavaScriptConverter {
+        static readonly Type[] types={typeof(Todo)};
+        public override IEnumerable<Type> SupportedTypes {get{return types;}}
+        public override IDictionary<string,object> Serialize(object value,JavaScriptSerializer serializer){
+            var t=(Todo)value;
+            var row=new Dictionary<string,object>(t.Due!=0?11:3){{"Text",t.Text},{"Done",t.Done}};
+            if(t.Link!="")row["Link"]=t.Link;
+            if(t.Due!=0)row["Due"]=t.Due;
+            if(t.Snooze!=0)row["Snooze"]=t.Snooze;
+            if(t.BeforeDone!=0)row["BeforeDone"]=t.BeforeDone;
+            if(t.Repeat!=0)row["Repeat"]=t.Repeat;
+            if(t.Interval!=1)row["Interval"]=t.Interval;
+            if(t.MonthDay!=0)row["MonthDay"]=t.MonthDay;
+            if(t.Notified)row["Notified"]=true;
+            return row;
+        }
+        public override object Deserialize(IDictionary<string,object> row,Type type,JavaScriptSerializer serializer){
+            object v;
+            var t=new Todo();
+            if(row.TryGetValue("Text",out v))t.Text=(string)v;
+            if(row.TryGetValue("Done",out v))t.Done=(bool)v;
+            if(row.TryGetValue("Link",out v))t.Link=(string)v;
+            if(row.TryGetValue("Due",out v))t.Due=Convert.ToInt64(v);
+            if(row.TryGetValue("Snooze",out v))t.Snooze=Convert.ToInt64(v);
+            if(row.TryGetValue("BeforeDone",out v))t.BeforeDone=Convert.ToInt64(v);
+            if(row.TryGetValue("Repeat",out v))t.Repeat=Convert.ToInt32(v);
+            if(row.TryGetValue("Interval",out v))t.Interval=Convert.ToInt32(v);
+            if(row.TryGetValue("MonthDay",out v))t.MonthDay=Convert.ToInt32(v);
+            if(row.TryGetValue("Notified",out v))t.Notified=(bool)v;
+            return t;
+        }
+    }
+    static JavaScriptSerializer DataCodec(){
+        var codec=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
+        codec.RegisterConverters(new JavaScriptConverter[]{new TaskJson()});return codec;
+    }
+    readonly JavaScriptSerializer json=DataCodec();
     static readonly TimeSpan SaveDelay=TimeSpan.FromMilliseconds(300);
     readonly DispatcherTimer save=new DispatcherTimer{Interval=SaveDelay};
     void Changed() {
@@ -39,9 +96,8 @@ partial class DayN1b {
         save.Stop();
         if(!dirty)return;
         try {
-            File.WriteAllText(file+".tmp",json.Serialize(data));
-            if(File.Exists(file))File.Replace(file+".tmp",file,file+".bak");
-            else File.Move(file+".tmp",file);
+            Persist(file,json.Serialize(data));
+            DailyBackup();
             dirty=false;
             save.Interval=SaveDelay;
             if(status.ToolTip!=null){

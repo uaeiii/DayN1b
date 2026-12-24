@@ -11,9 +11,33 @@ partial class DayN1b {
         public readonly int Radius;
         public readonly SolidColorBrush Paper,Ink,Muted,Accent,OnAccent,Mist,Memo,Line,Rim;
         public readonly Color Start,End,StripA,StripB;
-        public readonly LinearGradientBrush Orb;
+        public LinearGradientBrush Orb;
         public readonly Geometry Mark;
         public readonly bool Dark;
+        System.Windows.Media.Imaging.BitmapSource picture;
+        Action pendingArt;
+        public bool RetryArt;
+        public void DeferArt(Action read){pendingArt=read;}
+        public void LoadArt(){
+            if(pendingArt==null)return;
+            var read=pendingArt;pendingArt=null;read();
+            RetryArt=picture==null||(Animation=="solo"&&MemoInk==null);
+        }
+        public System.Windows.Media.Imaging.BitmapSource Art {get{LoadArt();return picture;}}
+        public ImageBrush MemoInk;
+        public System.Collections.Generic.Dictionary<Geometry,DrawingGroup> Parts;
+        public ImageBrush[] PairInk;
+        public string Animation;
+        public bool Sun;
+        public void SetArt(System.Windows.Media.Imaging.BitmapSource art,bool sun){
+            picture=art;Sun=sun;
+            PairInk=Animation=="duo"&&art!=null?DuoRig.Textures(art):null;
+            if(Art==null)return;
+            Parts=null;
+            Orb=sun?new LinearGradientBrush(Parse("FFF4AE"),Parse("FFBD2F"),75):
+                new LinearGradientBrush(Parse("4685F7"),Parse("123797"),75);
+            Orb.Freeze();
+        }
         public Skin(string id,string name,int radius,string surface,string primary,string gradient,string mark){
             Id=id;Name=name;Radius=radius;
             var bg=surface.Split(' ');
@@ -49,7 +73,7 @@ partial class DayN1b {
         Outline=new SolidColorBrush(),Danger=new SolidColorBrush();
     Skin skin;
     void PaintSkin(Skin value){
-        skin=value;
+        value.LoadArt();skin=value;
         Ink.Color=skin.Ink.Color;Muted.Color=skin.Muted.Color;Accent.Color=skin.Accent.Color;
         Paper.Color=skin.Paper.Color;OnAccent.Color=skin.OnAccent.Color;
         Memo.Color=skin.Memo.Color;Mist.Color=skin.Mist.Color;Outline.Color=skin.Line.Color;
@@ -57,7 +81,8 @@ partial class DayN1b {
         panel.Resources["CardRadius"]=new CornerRadius(skin.Radius);
         panel.Resources["FieldRadius"]=new CornerRadius(Math.Min(10,skin.Radius));
         panel.Resources["TabRadius"]=new CornerRadius(Math.Min(7,skin.Radius));
-        face.StyleSkin=skin;face.InvalidateVisual();
+        face.SetStyle(skin);face.EnableLife(data.PetMotion);
+        ApplyArtwork();
         if(ball!=null){ball.Background=skin.Orb;ball.BorderBrush=skin.Rim;}
     }
     bool ApplySkin(Skin value){

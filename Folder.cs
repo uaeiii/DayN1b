@@ -9,11 +9,42 @@ using System.Windows;
 
 partial class DayN1b {
     static string ThemeFolder {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"theme");}}
-    static Skin LoadTheme(string file){
+    sealed class ThemeEntry {
+        public string Text;
+        public Skin Option;
+        public long PictureTime,PictureLength,MemoTime,MemoLength;
+        public bool SameSource(ThemeEntry other){
+            return Text==other.Text&&PictureTime==other.PictureTime&&PictureLength==other.PictureLength&&
+                MemoTime==other.MemoTime&&MemoLength==other.MemoLength;
+        }
+    }
+    static Dictionary<string,ThemeEntry> catalog=new Dictionary<string,ThemeEntry>(StringComparer.OrdinalIgnoreCase);
+    static ThemeEntry ThemeSource(string file){
         var info=new FileInfo(file);
         if(info.Length>16384 || (info.Attributes & FileAttributes.ReparsePoint)!=0)return null;
+        var entry=new ThemeEntry{Text=File.ReadAllText(file,Encoding.UTF8)};
+        var png=new FileInfo(Path.ChangeExtension(file,".png"));
+        if(png.Exists&&(png.Attributes&FileAttributes.ReparsePoint)==0){
+            entry.PictureTime=png.LastWriteTimeUtc.Ticks;
+            entry.PictureLength=png.Length;
+            var memo=new FileInfo(Path.ChangeExtension(file,null)+"-memo.png");
+            if(memo.Exists&&(memo.Attributes&FileAttributes.ReparsePoint)==0){
+                entry.MemoTime=memo.LastWriteTimeUtc.Ticks;
+                entry.MemoLength=memo.Length;
+            }
+        }
+        return entry;
+    }
+    static Skin LoadTheme(string file){
+        var source=ThemeSource(file);
+        if(source==null)return null;
+        var result=ParseTheme(file,source.Text);
+        if(result!=null)result.LoadArt();
+        return result;
+    }
+    static Skin ParseTheme(string file,string text){
         var reader=new JavaScriptSerializer{MaxJsonLength=16384,RecursionLimit=3};
-        var fields=reader.DeserializeObject(File.ReadAllText(file,Encoding.UTF8)) as Dictionary<string,object>;
+        var fields=reader.DeserializeObject(text) as Dictionary<string,object>;
         if(fields==null)return null;
         Func<string,string> field=k=>fields.ContainsKey(k)?fields[k] as string:null;
         var id=field("id");var name=field("name");
@@ -28,9 +59,27 @@ partial class DayN1b {
         if(colors.Any(c=>c==null||!Regex.IsMatch(c,@"\A[0-9a-fA-F]{6}\z")))return null;
         var result=new Skin(id,name,radius,String.Join(" ",colors,0,6),String.Join(" ",colors,6,3),String.Join(" ",colors,9,4),mark);
         if(result.Mark!=null && !new Rect(0,0,80,80).Contains(result.Mark.Bounds))return null;
+        if(fields.ContainsKey("illustration") && true.Equals(fields["illustration"])){
+            bool sun=field("motif")=="sun";
+            result.Animation=field("animation");
+            result.DeferArt(delegate{LoadPictures(result,file,sun);});
+        }
         return result;
     }
+    static void LoadPictures(Skin result,string file,bool sun){
+        result.SetArt(ReadSticker(file),sun);
+        if(SoloRig.Active(result)){
+            var memo=ReadSticker(Path.ChangeExtension(file,null)+"-memo.png",true);
+            if(memo!=null){
+                result.MemoInk=new System.Windows.Media.ImageBrush(memo){
+                    ViewportUnits=System.Windows.Media.BrushMappingMode.Absolute,
+                    Viewport=new Rect(0,0,2295,990),Stretch=System.Windows.Media.Stretch.Fill};
+                result.MemoInk.Freeze();
+            }
+        }
+    }
     static Skin[] ReadThemes(string folder){
+        var updated=new Dictionary<string,ThemeEntry>(StringComparer.OrdinalIgnoreCase);
         var options=new List<Skin>{Classic};
         var ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase){Classic.Id};
         string[] paths;
@@ -40,19 +89,27 @@ partial class DayN1b {
         Array.Sort(paths,StringComparer.OrdinalIgnoreCase);
         foreach(var path in paths){
             try {
-                var option=LoadTheme(path);
-                if(option!=null && ids.Add(option.Id))options.Add(option);
+                var next=ThemeSource(path);
+                if(next==null)continue;
+                ThemeEntry old;
+                var option=catalog.TryGetValue(path,out old)&&old.SameSource(next)&&!old.Option.RetryArt
+                    ?old.Option:ParseTheme(path,next.Text);
+                if(option!=null&&ids.Add(option.Id)){
+                    options.Add(option);next.Option=option;updated[path]=next;
+                }
             } catch(Exception e){
                 // A damaged optional file must not prevent the other themes from loading.
                 if(e is OutOfMemoryException)throw;
                 System.Diagnostics.Debug.WriteLine(e.Message);
             }
         }
+        catalog=updated;
         return options.ToArray();
     }
     void RefreshThemes(){
         Skins=ReadThemes(ThemeFolder);
-        PaintSkin(FindSkin(data.Theme));
+        var selected=FindSkin(data.Theme);
+        if(selected!=skin)PaintSkin(selected);
     }
     void OpenThemeFolder(Window owner){
         try{

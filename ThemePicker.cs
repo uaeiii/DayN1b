@@ -22,7 +22,7 @@ partial class DayN1b {
     FrameworkElement StyleSetting(Window owner){
         var value=Caption(skin.Name,14,Ink,true);
         value.MaxWidth=108;value.TextTrimming=TextTrimming.CharacterEllipsis;
-        var icon=Swatch(skin,20);icon.Margin=new Thickness(0,0,7,0);
+        var icon=Swatch(skin,20);if(skin.Art!=null)icon.Child=Sticker(skin,18,18);icon.Margin=new Thickness(0,0,7,0);
         var current=Label("当前风格",13);current.Margin=new Thickness(0,0,12,0);
         var row=new StackPanel{Orientation=Orientation.Horizontal};
         row.Children.Add(current);row.Children.Add(icon);row.Children.Add(value);
@@ -31,6 +31,7 @@ partial class DayN1b {
             var picker=NewPicker(owner);
             picker.ShowDialog();
             value.Text=skin.Name;icon.Background=skin.Orb;icon.BorderBrush=skin.Rim;
+            icon.Child=skin.Art==null?null:Sticker(skin,18,18);
         });
         change.Foreground=Accent;change.Background=Mist;change.Width=62;
         var line=Line(row,change);
@@ -100,7 +101,7 @@ partial class DayN1b {
         }
         Button Choice(int index){
             var style=Skins[index];
-            var chip=Swatch(style,28);chip.Margin=new Thickness(0,0,9,0);
+            var chip=Swatch(style,28);if(style.Art!=null)chip.Child=Sticker(style,24,24);chip.Margin=new Thickness(0,0,9,0);
             var row=new StackPanel{Orientation=Orientation.Horizontal};
             row.Children.Add(chip);
             var label=Caption(style.Name,13,Ink,true);label.MaxWidth=76;label.TextTrimming=TextTrimming.CharacterEllipsis;
@@ -145,13 +146,20 @@ partial class DayN1b {
             else {feedback.Foreground=Danger;feedback.Text="保存失败，请检查文件后重试";}
         }
         // This sample has no bindings to the user's sheets. Previewing never edits the real list.
-        static FrameworkElement Sample(Skin style){
+        FrameworkElement Sample(Skin style){
             var stack=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             var clock=new ClockFace{StyleSkin=style};
-            clock.Update(DateTime.Now);
+            clock.Update(DateTime.Now);clock.EnableLife(app.data.PetMotion);
             var orb=Swatch(style,Diameter);orb.Child=clock;
             orb.BorderThickness=new Thickness(2);orb.Margin=new Thickness(0,0,0,15);
-            stack.Children.Add(orb);
+            if(style.Art==null)stack.Children.Add(orb);
+            else{
+                var ledge=new Grid{Width=164,Height=94};
+                var pet=new Pet(style,Dock.Left,app.data.PetMotion&&HasPetLoop(style)){HorizontalAlignment=HorizontalAlignment.Left};
+                ledge.Children.Add(pet);
+                orb.Margin=new Thickness(27,0,0,0);ledge.Children.Add(orb);stack.Children.Add(ledge);
+                pet.Loaded+=delegate{if(app.data.PetMotion&&!HasPetLoop(style))pet.Play(1450);};
+            }
             var body=new StackPanel();
             var head=Line(Caption("今天",18,style.Ink,true),Caption("1 / 2 已完成",11,style.Muted));
             body.Children.Add(head);
@@ -164,7 +172,10 @@ partial class DayN1b {
             var memo=Line(Caption("  午后去散步",12,style.Ink));
             var label=Caption("备忘",12,style.Accent,true);
             memo.Children.Insert(0,label);
-            var note=Box(memo,style.Memo,Math.Min(10,style.Radius),9);
+            FrameworkElement art=HasPetLoop(style)
+                ?(FrameworkElement)new Viewbox{Width=52,Height=42,Child=new Pet(style,Dock.Left,app.data.PetMotion,true)}
+                :style.Art==null?null:Sticker(style,52,42);
+            var note=Box(art==null?memo:Line(memo,art),style.Memo,Math.Min(10,style.Radius),9);
             note.Margin=new Thickness(0,7,0,0);body.Children.Add(note);
             var card=Box(body,style.Paper,style.Radius,15);
             card.Width=246;card.BorderThickness=new Thickness(1);card.BorderBrush=style.Line;

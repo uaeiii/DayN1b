@@ -4,3 +4,8 @@
 *.bak
 lists.json
 out/
+
+/portable.flag
+/profile.flag
+/data/
+/backup/

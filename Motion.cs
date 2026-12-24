@@ -4,8 +4,29 @@ using System.Windows.Controls;
 using System.Windows.Media;
 
 partial class DayN1b {
-    class ClockFace : FrameworkElement {
+    partial class ClockFace : FrameworkElement {
         public Skin StyleSkin;
+        static readonly DependencyProperty PeekProperty=DependencyProperty.Register("Peek",typeof(double),typeof(ClockFace),
+            new FrameworkPropertyMetadata(0.0,FrameworkPropertyMetadataOptions.AffectsRender));
+        public double Phase {get{return (double)GetValue(PeekProperty);}}
+        bool lively;
+        public ClockFace(){
+            RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality);
+            IsVisibleChanged+=delegate{EnableLife(lively);};
+            Loaded+=delegate{EnableLife(lively);};
+            Unloaded+=delegate{StopLife();};
+        }
+        void StopLife(){
+            BeginAnimation(PeekProperty,null);
+        }
+        public void EnableLife(bool enabled){
+            lively=enabled;StopLife();
+            if(!lively||!HasPetLoop(StyleSkin)||!IsVisible)return;
+            BeginAnimation(PeekProperty,DuoRig.Active(StyleSkin)?DuoRig.Loop(false):SoloRig.Loop());
+        }
+        public void SetStyle(Skin style){
+            StyleSkin=style;lines[0]=lines[1]=null;InvalidateVisual();
+        }
         DateTime displayed;
         readonly FormattedText[] lines=new FormattedText[2];
         static readonly Typeface[] fonts={
@@ -24,24 +45,71 @@ partial class DayN1b {
         protected override void OnRender(DrawingContext dc){
             Paint(dc,new Point(ActualWidth/2,ActualHeight/2),1,VisualTreeHelper.GetDpi(this).PixelsPerDip);
         }
-        public void Paint(DrawingContext dc,Point center,double size,double dpi){
+        DrawingGroup clockInk;
+        Point inkCenter;
+        FormattedText topLine,bottomLine;
+        Skin inkStyle;
+        static readonly Geometry glints=Shape("M17 17L18 20 21 21 18 22 17 25 16 22 13 21 16 20Z M63 17L64 20 67 21 64 22 63 25 62 22 59 21 62 20Z M35 68Q40 72 45 68Q40 75 35 68Z"),
+            wave=Shape("M31 69Q34 67 37 69T43 69T49 69");
+        static Geometry Shape(string path){var shape=Geometry.Parse(path);shape.Freeze();return shape;}
+        void DrawClockInk(DrawingContext dc,Point center){
+            if(clockInk==null||inkStyle!=StyleSkin||inkCenter!=center||topLine!=lines[0]||bottomLine!=lines[1]){
+                var picture=new DrawingGroup();
+                using(var ink=picture.Open()){
+                    var s=StyleSkin;
+                    ink.PushTransform(new TranslateTransform(center.X-40,center.Y-40));
+                    var detail=s.Sun?s.Accent:s.Rim;
+                    if(s.Sun)ink.DrawGeometry(detail,null,glints);
+                    else{
+                        var pen=new Pen(detail,1.2);
+                        ink.DrawEllipse(null,pen,new Point(18,21),2.1,2.1);
+                        ink.DrawEllipse(detail,null,new Point(22,16),1.2,1.2);
+                        ink.DrawEllipse(null,pen,new Point(61,18),1.8,1.8);
+                        ink.DrawEllipse(detail,null,new Point(64,24),1.4,1.4);
+                        ink.DrawGeometry(null,pen,wave);
+                    }
+                    ink.Pop();
+                    for(int i=0;i<2;i++){
+                        var line=lines[i];
+                        ink.DrawText(line,new Point(center.X-line.Width/2,center.Y+(i==0?0:15)-line.Height/2));
+                    }
+                }
+                picture.Freeze();clockInk=picture;inkCenter=center;inkStyle=StyleSkin;
+                topLine=lines[0];bottomLine=lines[1];
+            }
+            dc.DrawDrawing(clockInk);
+        }
+        public void Paint(DrawingContext dc,Point center,double size,double dpi,bool transition=false){
             // Shape the two lines once per minute and reuse them through the transition.
             if(size!=1)dc.PushTransform(new ScaleTransform(size,size,center.X,center.Y));
-            StyleSkin.Decorate(dc,center);
+            bool art=StyleSkin.Art!=null;
+            if(!art)StyleSkin.Decorate(dc,center);
+            else if(size==1&&!transition){
+                var s=StyleSkin;
+                double h=30,w=h*s.Art.PixelWidth/s.Art.PixelHeight;
+                if(w>43){h*=43/w;w=43;}
+                if(SoloRig.Active(s))SoloRig.Draw(dc,s,new Point(center.X,center.Y-22),w,Phase,SoloRig.Action.Peek,lively);
+                else if(DuoRig.Active(s))DuoRig.Draw(dc,s,new Point(center.X,center.Y-22),37,Phase);
+                else dc.DrawImage(s.Art,new Rect(center.X-w/2,center.Y-22-h/2,w,h));
+            }
             for(int i=0;i<2;i++){
                 if(lines[i]==null||lines[i].PixelsPerDip!=dpi){
-                    lines[i]=new FormattedText(i==0?DateLine:TimeLine,System.Globalization.CultureInfo.InvariantCulture,
-                        FlowDirection.LeftToRight,fonts[i],i==0?11.5:22,Brushes.White,dpi);
+                    lines[i]=new FormattedText(i==0?(upper??DateLine):(lower??TimeLine),System.Globalization.CultureInfo.InvariantCulture,
+                        FlowDirection.LeftToRight,fonts[i],art?(i==0?11:19.5):(i==0?11.5:22),art&&StyleSkin.Sun?StyleSkin.Ink:Brushes.White,dpi);
                 }
+                if(art&&size==1&&!transition)continue;
                 var line=lines[i];
-                dc.DrawText(line,new Point(center.X-line.Width/2,center.Y+(i==0?-11:8)-line.Height/2));
+                dc.DrawText(line,new Point(center.X-line.Width/2,center.Y+(art?(i==0?0:15):(i==0?-11:8))-line.Height/2));
             }
+            if(art&&size==1&&!transition)DrawClockInk(dc,center);
+            Ring(dc,center);
             if(size!=1)dc.Pop();
         }
     }
     // Each row traces half the outline, from the screen edge to the outer tip.
     // Mirroring the four cubic segments keeps the neck smooth in all orientations.
     class EdgeMotion : FrameworkElement {
+        public EdgeMotion(){RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality);}
         static readonly double[] times={0,.14,.34,.51,.66,.81,1};
         static readonly double[][] frames={
             new double[]{2.75, 2.75,14,2.75,25.25,5.5,25.25, 7,25.25,8.25,24,8.25,22, 8.25,19,8.25,15,8.25,12, 8.25,8,8.25,4,8.25,0},
@@ -71,6 +139,10 @@ partial class DayN1b {
                 (byte)(a.G+(b.G-a.G)*t),(byte)(a.B+(b.B-a.B)*t));
         }
         protected override void OnRender(DrawingContext dc) {
+            if(Face.StyleSkin.Art!=null){
+                Pet.Tide(dc,Face,Side,Phase,VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                return;
+            }
             int i=1;
             while(i<times.Length-1 && Phase>times[i])i++;
             double t=(Phase-times[i-1])/(times[i]-times[i-1]);
@@ -87,8 +159,8 @@ partial class DayN1b {
             }
             double blend=Clamp((Phase-.04)/.62,0,1);
             var palette=Face.StyleSkin;
-            var fill=new LinearGradientBrush(Mix(palette.StripA,palette.Start,blend),
-                Mix(palette.StripB,palette.End,blend),
+            var fill=new LinearGradientBrush(Mix(palette.StripA,palette.Orb.GradientStops[0].Color,blend),
+                Mix(palette.StripB,palette.Orb.GradientStops[1].Color,blend),
                 (Side==Dock.Left||Side==Dock.Right?90:0)*(1-blend)+60*blend);
             var stroke=new SolidColorBrush(Mix(Color.FromArgb(194,44,60,71),palette.Rim.Color,blend));
             dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(1,0,0,0)),null,new Rect(0,0,Diameter,Diameter));
@@ -111,6 +183,7 @@ partial class DayN1b {
         CompositionTarget.Rendering-=Step;
         clock.Reset();
     }
+    bool MotionEnabled { get {return skin.Art==null?SystemParameters.ClientAreaAnimation:data.PetMotion;} }
     void Animate(bool opening){
         double goal=opening?1:0;
         if(clock.IsRunning && target==goal)return;
@@ -118,17 +191,17 @@ partial class DayN1b {
         target=goal;
         from=clock.IsRunning?motion.Phase:1-goal;
         StopMotion();
-        if(previewTest||Math.Abs(goal-from)<.001){
+        if(previewTest||!MotionEnabled||Math.Abs(goal-from)<.001){
             FinishAnimation();return;
         }
         if(motion==null)motion=new EdgeMotion{Face=face};
         motion.Side=docked.Value;motion.Phase=from;motion.InvalidateVisual();
-        dot.Content=motion;
+        Put(motion);
         clock.Start();
         CompositionTarget.Rendering+=Step;
     }
     void Step(object sender,EventArgs e){
-        double duration=(target==1?360:280)*Math.Abs(target-from);
+        double duration=(skin.Art==null?(target==1?360:280):(target==1?570:460))*Math.Abs(target-from);
         double t=clock.Elapsed.TotalMilliseconds/Math.Max(1,duration);
         if(t>=1){FinishAnimation();return;}
         motion.Phase=from+(target-from)*t;
@@ -136,23 +209,28 @@ partial class DayN1b {
     }
     void FinishAnimation(){
         StopMotion();
-        if(target==1){dot.Content=ball;RefreshTime();if(!panel.IsVisible)ArmHide();}
+        if(target==1){Put(ball);RefreshTime();if(!panel.IsVisible)ArmHide();}
         else ShowStrip();
     }
     Border ball;
     Dock? docked;
     void Reveal() {
         StopMotion();
-        if(dot.Content!=ball){dot.Content=ball;RefreshTime();}
+        if(dot.Content!=ball){Put(ball);RefreshTime();}
     }
     void FoldAtEdge() {
-        if(!data.Fold||!docked.HasValue||dot.Content!=ball||panel.IsVisible||pressed||dialog)return;
+        if(focusing||!data.Fold||!docked.HasValue||dot.Content!=ball||panel.IsVisible||pressed||dialog)return;
         Animate(false);
     }
     Grid stripRoot;
     Border stripHit;
     void ShowStrip() {
         var side=docked.Value;
+        if(skin.Art!=null){
+            hide.Stop();minute.Stop();
+            Put(new Pet(skin,side,!previewTest && MotionEnabled));
+            return;
+        }
         bool vertical=side==Dock.Left||side==Dock.Right;
         if(stripRoot==null){
             var barBorder=Box(null,null,4,0);
@@ -168,6 +246,7 @@ partial class DayN1b {
         hit.Width=vertical?11:54;hit.Height=vertical?54:11;
         hit.HorizontalAlignment=vertical?(side==Dock.Left?HorizontalAlignment.Left:HorizontalAlignment.Right):HorizontalAlignment.Center;
         hit.VerticalAlignment=vertical?VerticalAlignment.Center:(side==Dock.Top?VerticalAlignment.Top:VerticalAlignment.Bottom);
-        hide.Stop();minute.Stop();dot.Content=stripRoot;
+
+        hide.Stop();minute.Stop();Put(stripRoot);
     }
 }

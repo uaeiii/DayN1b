@@ -15,6 +15,7 @@ partial class DayN1b {
     int completed;
     TabHeader activeHeader;
     void Count() {
+        UpdateDial();
         empty.Visibility=Current.Items.Count==0?Visibility.Visible:Visibility.Collapsed;
         if(status.ToolTip==null)status.Text=completed+" / "+Current.Items.Count+" 已完成";
     }
@@ -24,6 +25,7 @@ partial class DayN1b {
         public TabHeader(DayN1b owner,Sheet sheet){
             title=Btn("","",delegate{owner.Select(sheet);});
             title.Content=caption;
+            owner.DragHandle(title,()=>sheet);owner.DropTarget(this,()=>sheet);
             remove=Btn("×","",delegate{owner.RemoveTab(sheet);});
             remove.MinWidth=23;remove.Padding=new Thickness(3,0,5,0);
             Child=Line(title,remove);
@@ -65,7 +67,7 @@ partial class DayN1b {
         data.Index=data.Tabs.IndexOf(sheet);
         name.Text=sheet.Title;note.Text=sheet.Note;input.Text=sheet.Draft;
         loading=false;
-        ShowTabs();RenderRows();if(persist)Changed();
+        ShowTabs();RenderRows();if(persist){NewSheetPulse();Changed();}
     }
     void NewTab() {
         var s=new Sheet{Title="新清单 "+(data.Tabs.Count+1)};
@@ -75,16 +77,19 @@ partial class DayN1b {
         var keep=Current;
         int index=data.Tabs.IndexOf(sheet);
         if(index<0)return;
+        var r=new Deleted{Page=sheet,Position=index};
         data.Tabs.RemoveAt(index);
-        if(data.Tabs.Count==0)data.Tabs.Add(new Sheet());
+        if(data.Tabs.Count==0){var blank=new Sheet();data.Tabs.Add(blank);r.Placeholder=blank.Id;}
+        StoreDeletion(r);
         tabs.Children.RemoveAt(index);
         Select(keep==sheet?data.Tabs[Math.Min(index,data.Tabs.Count-1)]:keep);
     }
     // One editor per visible row. The list recycles editors as the user scrolls.
     public sealed class TaskRow : Border {
-        readonly CheckBox check=new CheckBox{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(3,0,7,0)};
+        readonly CheckBox check=new CheckBox{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(3,0,5,0)};
         readonly TextBox edit=Field("");
-        readonly Button delete;
+        readonly Button delete,more;
+        readonly TextBlock details=Label("",11);
         Todo item;
         DayN1b Owner { get {return (DayN1b)Tag;} }
 
@@ -92,7 +97,17 @@ partial class DayN1b {
             BorderBrush=Mist;BorderThickness=new Thickness(0,0,0,1);
             edit.TextWrapping=TextWrapping.Wrap;
             delete=Btn("×","删除待办",delegate{if(item!=null)Owner.Delete(item);});
-            var line=Line(edit,delete);
+            more=Btn("···","提醒、专注和关联文件",delegate{Owner.TaskOptions(item);});
+            more.Foreground=Accent;more.MinWidth=24;more.Padding=new Thickness(3,0,3,0);
+            var content=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+            content.Children.Add(edit);content.Children.Add(details);details.Foreground=Accent;
+            details.TextTrimming=TextTrimming.CharacterEllipsis;details.Margin=new Thickness(4,0,0,5);
+            var grip=Label("≡",16);grip.Cursor=Cursors.SizeAll;grip.ToolTip="拖动排序或移到其他标签";grip.Width=18;
+            var line=Line(content,delete,more);
+            DockPanel.SetDock(grip,Dock.Left);line.Children.Insert(1,grip);
+            bool wired=false;
+            Loaded+=delegate{if(!wired){Owner.DragHandle(grip,()=>item);Owner.DropTarget(this,()=>item);wired=true;}};
+            MouseRightButtonUp+=(o,e)=>{if(!edit.IsMouseOver){e.Handled=true;Owner.TaskOptions(item);}};
             DockPanel.SetDock(check,Dock.Left);line.Children.Insert(0,check);
             line.MinHeight=38;Child=line;
 
@@ -109,21 +124,33 @@ partial class DayN1b {
                 check.IsChecked=item!=null && item.Done;
                 ApplyStyle();
             };
+            details.MouseLeftButtonUp+=delegate{
+                if(item==null)return;
+                if(!String.IsNullOrEmpty(item.Link))OpenTarget(Owner.panel,item.Link);else Owner.TaskOptions(item);
+            };
             check.Click+=delegate{
                 if(item==null)return;
                 bool done=check.IsChecked==true;
                 if(done==item.Done)return;
-                item.Done=done;
+                Owner.DoneChanged(item,done);
                 Owner.completed+=done?1:-1;
                 ApplyStyle();Owner.Count();Owner.Changed();
+                if(done)Owner.Celebrate(Owner.completed==Owner.Current.Items.Count);
+                if(done&&Owner.data.DoneLast)Owner.SendToEnd(item);
             };
             edit.TextChanged+=delegate{
                 if(item==null)return;
                 item.Text=edit.Text;Owner.Changed();
             };
         }
+        public void RefreshState(){check.IsChecked=item!=null&&item.Done;ApplyStyle();}
         void ApplyStyle(){
             bool done=item!=null && item.Done;
+            string meta=item==null?"":When(item);
+            if(item!=null&&!String.IsNullOrEmpty(item.Link))meta+="   ↗ "+item.Link;
+            details.Text=meta.Trim();details.ToolTip=details.Text;
+            details.Visibility=details.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
+            details.Cursor=Cursors.Hand;
             edit.Foreground=done?Muted:Ink;
             edit.TextDecorations=done?TextDecorations.Strikethrough:null;
         }
@@ -161,7 +188,9 @@ partial class DayN1b {
         input.Clear();Count();list.ScrollIntoView(item);input.Focus();Changed();
     }
     void Delete(Todo item){
+        int at=Current.Items.IndexOf(item);
         if(Current.Items.Remove(item)){
+            StoreDeletion(new Deleted{Item=item,Position=at,Parent=Current.Id});
             if(item.Done)completed--;
             Count();Changed();
         }
@@ -181,6 +210,15 @@ partial class DayN1b {
         card.SetResourceReference(Border.CornerRadiusProperty,"CardRadius");
         card.BorderBrush=Outline;card.BorderThickness=new Thickness(1);
         panel.Content=card;
+        undoBox=Box(Line(Label("已删除",12),Btn("撤销","恢复刚删除的项目",UndoLast)),Mist,8,2);
+        undoBox.Visibility=Visibility.Collapsed;undoBox.Background=Paper;
+        undoTimer.Tick+=delegate{undoTimer.Stop();HideUndo();};
+        panel.PreviewKeyDown+=(o,e)=>{
+            if(e.Key==Key.Z&&Keyboard.Modifiers==ModifierKeys.Control&&data.Trash.Count>0){
+                var editor=Keyboard.FocusedElement as TextBox;
+                if(undoBox.IsVisible||editor==null||!editor.CanUndo){e.Handled=true;UndoLast();}
+            }
+        };
         strip.Content=tabs;strip.HorizontalScrollBarVisibility=ScrollBarVisibility.Hidden;
         strip.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
         strip.PreviewMouseWheel+=(s,e)=>{strip.ScrollToHorizontalOffset(strip.HorizontalOffset-e.Delta);e.Handled=true;};
@@ -190,7 +228,9 @@ partial class DayN1b {
         name.FontWeight=FontWeights.Bold;name.FontSize=20;name.MaxLength=40;name.ToolTip="点击修改标签名";
         name.TextChanged+=delegate{if(!loading){RenameTab();}};
         name.KeyDown+=(s,e)=>{if(e.Key==Key.Enter)input.Focus();};
-        var head=Line(name,status);head.Margin=new Thickness(0,12,0,10);
+        progress=Box(status,Brushes.Transparent,14,0);
+        progress.VerticalAlignment=VerticalAlignment.Center;
+        var head=Line(name,Extras(),undoBox,progress);head.Margin=new Thickness(0,12,0,10);
         DockPanel.SetDock(head,Dock.Top);body.Children.Add(head);
         input.TextChanged+=delegate{if(!loading){Current.Draft=input.Text;Changed();}};
         input.KeyDown+=(s,e)=>{if(e.Key==Key.Enter){Add();e.Handled=true;}};
@@ -204,7 +244,10 @@ partial class DayN1b {
         note.TextChanged+=delegate{if(!loading){Current.Note=note.Text;Changed();}};
         var memo=new StackPanel();var title=Label("  备忘",12);title.Foreground=Accent;title.FontWeight=FontWeights.Bold;
         memo.Children.Add(title);memo.Children.Add(note);
-        var bottom=Box(memo,Memo,10,9);bottom.Margin=new Thickness(0,8,0,0);
+        memoArt=Box(null,null,0,0);memoArt.IsHitTestVisible=false;
+        var bottom=memoCard=Box(Line(memo,memoArt),Memo,10,9);
+        ApplyArtwork();
+        bottom.MouseEnter+=delegate{if(cheer!=null && MotionEnabled && !HasPetLoop(skin) && cheer.Beat==0)cheer.Play(1030);};bottom.Margin=new Thickness(0,8,0,0);
         DockPanel.SetDock(bottom,Dock.Bottom);body.Children.Add(bottom);
         foreach(var field in new[]{bar,box,bottom})field.SetResourceReference(Border.CornerRadiusProperty,"FieldRadius");
         BuildList(body);

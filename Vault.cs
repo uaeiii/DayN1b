@@ -86,7 +86,7 @@ partial class DayN1b {
             throw new InvalidDataException("待办数据或提醒时间无效。");
     }
     static void ValidateSheet(Sheet tab,HashSet<string> ids){
-        if(tab==null||tab.Items==null||tab.Title==null||tab.Note==null||tab.Draft==null||
+        if(tab==null||!(tab.MemoHeight>=MinMemo&&tab.MemoHeight<=100000)||tab.Items==null||tab.Title==null||tab.Note==null||tab.Draft==null||
             String.IsNullOrWhiteSpace(tab.Id)||!ids.Add(tab.Id))throw new InvalidDataException("清单格式无效或编号重复。");
         foreach(var x in tab.Items)CheckTodo(x);
     }

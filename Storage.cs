@@ -24,6 +24,7 @@ public class Deleted {
 public class Sheet {
     public string Id=Guid.NewGuid().ToString("N");
     public string Title = "我的清单", Note = "", Draft = "";
+    public double MemoHeight=66;
     public ObservableCollection<Todo> Items = new ObservableCollection<Todo>();
 }
 public class Data {

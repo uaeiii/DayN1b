@@ -63,11 +63,13 @@ partial class DayN1b {
         BringTabIntoView();Changed();
     }
     void Select(Sheet sheet,bool persist=true) {
+        if(memoHandle!=null && memoHandle.IsMouseCaptured)memoHandle.ReleaseMouseCapture();
         loading=true;
         data.Index=data.Tabs.IndexOf(sheet);
         name.Text=sheet.Title;note.Text=sheet.Note;input.Text=sheet.Draft;
         loading=false;
-        ShowTabs();RenderRows();if(persist){NewSheetPulse();Changed();}
+        DisplayMemo(Math.Min(DefaultMemo,sheet.MemoHeight));
+        ShowTabs();RenderRows();QueueMemoFit();if(persist){NewSheetPulse();Changed();}
     }
     void NewTab() {
         var s=new Sheet{Title="新清单 "+(data.Tabs.Count+1)};
@@ -176,9 +178,9 @@ partial class DayN1b {
         var layer=new Grid{Margin=new Thickness(0,6,0,0)};
         empty=Label("在上方输入第一条待办，按回车添加",13);
         empty.HorizontalAlignment=HorizontalAlignment.Center;
-        empty.VerticalAlignment=VerticalAlignment.Top;
-        empty.Margin=new Thickness(0,48,0,0);
-        layer.Children.Add(list);layer.Children.Add(empty);body.Children.Add(layer);
+        empty.VerticalAlignment=VerticalAlignment.Center;
+        layer.Children.Add(list);layer.Children.Add(empty);
+        BuildMemoHandle(body);body.Children.Add(layer);
     }
     void Add() {
         string text=input.Text.Trim();
@@ -239,7 +241,7 @@ partial class DayN1b {
         var entry=new Grid();entry.Children.Add(input);entry.Children.Add(hint);
         var add=Btn("添加","添加待办",Add);add.Background=Accent;add.Foreground=OnAccent;add.Width=54;
         var box=Box(Line(entry,add),Mist,10,5);DockPanel.SetDock(box,Dock.Top);body.Children.Add(box);
-        note.AcceptsReturn=true;note.TextWrapping=TextWrapping.Wrap;note.Height=66;
+        note.AcceptsReturn=true;note.TextWrapping=TextWrapping.Wrap;note.Height=DefaultMemo;
         note.VerticalContentAlignment=VerticalAlignment.Top;note.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
         note.TextChanged+=delegate{if(!loading){Current.Note=note.Text;Changed();}};
         var memo=new StackPanel();var title=Label("  备忘",12);title.Foreground=Accent;title.FontWeight=FontWeights.Bold;
@@ -247,7 +249,7 @@ partial class DayN1b {
         memoArt=Box(null,null,0,0);memoArt.IsHitTestVisible=false;
         var bottom=memoCard=Box(Line(memo,memoArt),Memo,10,9);
         ApplyArtwork();
-        bottom.MouseEnter+=delegate{if(cheer!=null && MotionEnabled && !HasPetLoop(skin) && cheer.Beat==0)cheer.Play(1030);};bottom.Margin=new Thickness(0,8,0,0);
+        bottom.MouseEnter+=delegate{if(cheer!=null && MotionEnabled && !HasPetLoop(skin) && cheer.Beat==0)cheer.Play(1030);};
         DockPanel.SetDock(bottom,Dock.Bottom);body.Children.Add(bottom);
         foreach(var field in new[]{bar,box,bottom})field.SetResourceReference(Border.CornerRadiusProperty,"FieldRadius");
         BuildList(body);

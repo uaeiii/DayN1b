@@ -19,7 +19,7 @@ partial class DayN1b {
         var list=o as object[];
         return list==null?json.Serialize(o):"["+String.Join(",",list.Select(OrderedJson))+"]";
     }
-    static void Expect(bool ok,string message){if(!ok)throw new Exception("v2.3 · "+message);}
+    static void Expect(bool ok,string message){if(!ok)throw new Exception("v2.4 · "+message);}
     Window LatestWindow(){
         return Application.Current.Windows.Cast<Window>().Last(w=>w.IsVisible&&w!=panel&&w!=dot);
     }
@@ -60,6 +60,63 @@ partial class DayN1b {
         var minimal=plain.Deserialize<Todo>(json.Serialize(new Todo{Text="单条"}));
         Expect(minimal.Interval==1&&minimal.Text=="单条"&&minimal.Link==""&&minimal.Due==0,"sparse row defaults");
     }
+    void TestMemoResize(){
+        var originalSheet=Current;
+        var originalW=panel.Width;var originalH=panel.Height;
+        var oldSkin=skin;
+        var example=new Sheet{Title="高度检查",Note="记得带上资料"};
+        data.Tabs.Add(example);
+        Action settle=delegate{
+            panel.UpdateLayout();
+            panel.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(delegate{}));
+            panel.UpdateLayout();
+        };
+        Action<double> move=y=>{BeginMemoDrag(100);MoveMemo(100-y);EndMemoDrag();settle();};
+        Action lastVisible=delegate{
+            var end=list.ItemContainerGenerator.ContainerFromIndex(example.Items.Count-1) as ListBoxItem;
+            Expect(end!=null,"missing last row");
+            double y=end.TranslatePoint(new Point(0,end.ActualHeight),memoHandle).Y;
+            Expect(y<=.1 && y>=-4,"gap to last item "+y+" width="+panel.Width+" pref="+example.MemoHeight+" skin="+skin.Id+" h="+note.Height+" extent="+taskScroll.ExtentHeight+" viewport="+taskScroll.ViewportHeight);
+        };
+        try{
+            panel.Width=380;panel.Height=550;
+            if(!panel.IsVisible)panel.Show();
+            Select(example);settle();
+            Expect(taskScroll!=null,"task viewport");
+            move(5000);Expect(note.ActualHeight>150&&list.ActualHeight>=40,"empty area");
+            example.Items.Add(new Todo{Text="确认会议时间"});
+            example.Items.Add(new Todo{Text="整理笔记，发布前再复核一遍",Link="https://example.org/"});
+            settle();lastVisible();
+            move(-5000);Expect(note.ActualHeight==MinMemo,"min memo");
+            move(5000);lastVisible();
+            var pref=example.MemoHeight;
+            SaveNow();Expect(ReadData(file).Tabs.Last().MemoHeight==pref,"memo round trip");
+            Select(originalSheet);settle();Expect(note.Height==DefaultMemo,"independent tab");
+            Select(example);settle();lastVisible();
+            var row=Descendants(list).OfType<TaskRow>().Last();
+            Descendants(row).OfType<TextBox>().First().Text="这一条待办会自动换行，为备忘区域留出恰当的空间。增加一行文字后的清单末尾仍然应该完整显示。";
+            settle();lastVisible();Expect(note.Height<pref,"wrap adapts");
+            panel.Width=320;panel.Height=610;settle();Expect(note.Height==pref,"restore preferred height");move(5000);lastVisible();
+            Snapshot(panel,"memo-resize");
+            foreach(var style in Skins.Where(s=>s.Art!=null)){
+                PaintSkin(style);settle();move(-5000);
+                Expect(memoArt.ActualHeight<=MinMemo+16&&memoArt.ActualHeight>0,"art scaled");
+                move(5000);lastVisible();
+            }
+            panel.Width=300;panel.Height=350;
+            for(int i=0;i<120;i++)example.Items.Add(new Todo{Text="长清单 "+i});
+            settle();Expect(note.Height<=DefaultMemo&&list.ActualHeight>0,"small panel");
+            double h=note.Height;move(1000);Expect(note.Height<=h&&taskScroll.ScrollableHeight>0,"full list");
+            list.ScrollIntoView(example.Items.Last());settle();
+            Expect(list.ItemContainerGenerator.ContainerFromIndex(example.Items.Count-1)!=null,"can reach last row");
+            move(-500);ResetMemo();settle();Expect(note.Height==DefaultMemo&&example.Note=="记得带上资料","reset");
+        }finally{
+            PaintSkin(oldSkin);panel.Width=originalW;panel.Height=originalH;
+            Select(originalSheet);data.Tabs.Remove(example);
+            while(tabs.Children.Count>data.Tabs.Count)tabs.Children.RemoveAt(tabs.Children.Count-1);
+            settle();
+        }
+    }
     void CheckFeatures(){
         var prior=file;
         var previous=data;
@@ -76,6 +133,7 @@ partial class DayN1b {
             bool caught=false;try{ReadData(wrong);}catch(InvalidDataException){caught=true;}
             Expect(caught,"bad import accepted");
             data=new Data();tabs.Children.Clear();activeHeader=null;Select(Current,false);HideUndo();
+            TestMemoResize();
             var a=Current;name.Text="工作";note.Text="保留备忘";input.Text="整理会议纪要";Add();
             input.Text="读书 20 分钟";Add();input.Text="复习";Add();
             var task=a.Items[0];
@@ -144,7 +202,7 @@ partial class DayN1b {
             running=false;alarms.Stop();
             Expect(dueTask.Notified&&alerts==null,"dismiss");
             data.Ring=true;UpdateDial();Settings();w=LatestWindow();Snapshot(w,"general");ClickIn(w,"工具");Snapshot(w,"tools");ClickIn(w,"数据");Snapshot(w,"data");w.Close();
-            File.WriteAllText("features-ok.txt","old JSON, validation, moves, trash, drag payloads, repeat, reminders, focus, dial, scratch, portable, backups, shortcut, settings OK");
+            File.WriteAllText("features-ok.txt","old JSON, validation, moves, trash, drag payloads, repeat, reminders, focus, dial, scratch, memo resize, portable, backups, shortcut, settings OK");
         }finally{
             save.Stop();dirty=false;file=prior;data=previous;isPortable=false;
             tabs.Children.Clear();activeHeader=null;Select(Current,false);HideUndo();UpdateDial();

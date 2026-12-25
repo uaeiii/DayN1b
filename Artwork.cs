@@ -48,7 +48,9 @@ partial class DayN1b {
             var group=new Grid{Width=102,Height=82};
             if(!HasPetLoop(skin))group.Children.Add(Sticker(skin,102,82));
             cheer=new Pet(skin,Dock.Left,data.PetMotion,true);
-            group.Children.Add(cheer);memoArt.Child=group;
+            group.Children.Add(cheer);
+            memoArt.Child=new Viewbox{Width=102,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,Child=group};
+            memoArt.Height=Math.Min(82,note.Height+15);
         }
         memoArt.Visibility=art?Visibility.Visible:Visibility.Collapsed;
         progress.Background=art?skin.Mist:Brushes.Transparent;

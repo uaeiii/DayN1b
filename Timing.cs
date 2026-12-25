@@ -21,7 +21,7 @@ partial class DayN1b {
         minute.Tick+=delegate{RefreshTime();};
         hide.Tick+=delegate{
             hide.Stop();
-            if(dialog||sorting!=null||pressed||edges!=0||panel.IsMouseOver||dot.IsMouseOver)return;
+            if(dialog||resizingMemo||sorting!=null||pressed||edges!=0||panel.IsMouseOver||dot.IsMouseOver)return;
             if(typing.IsRunning && typing.ElapsedMilliseconds<2000){ArmHide();return;}
             if(panel.IsVisible)panel.Hide();
             if(!data.Pin && front)SetFront(false);
@@ -44,7 +44,7 @@ partial class DayN1b {
     }
     void ArmHide(){
         hide.Stop();
-        if(dialog||sorting!=null||pressed||edges!=0||dot.IsMouseOver||panel.IsMouseOver)return;
+        if(dialog||resizingMemo||sorting!=null||pressed||edges!=0||dot.IsMouseOver||panel.IsMouseOver)return;
         if(!panel.IsVisible && (!docked.HasValue||!data.Fold||dot.Content!=ball||focusing))return;
         long delay=480;
         if(typing.IsRunning)delay+=Math.Max(0,2000-typing.ElapsedMilliseconds);

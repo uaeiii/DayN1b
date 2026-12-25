@@ -8,7 +8,13 @@ Windows 桌面上的一颗待办球。鼠标移入展开，移开收起。悬浮
 
 [下载 Windows 免安装包（含十套可选皮肤）](https://github.com/uaeiii/DayN1b/releases/latest/download/DayN1b-Windows.zip) · [仅下载主程序](https://github.com/uaeiii/DayN1b/releases/latest/download/DayN1b.exe) · [版本记录](https://github.com/uaeiii/DayN1b/releases)
 
-## v2.3.0 新功能
+## v2.4.0 · 调整备忘栏高度
+
+拖动备忘栏上方的短横条可调整高度，双击恢复默认。每个标签页分别记住高度。向上拖动只能使用待办下方的空白，清单排满时仍可向下拖动缩小备忘栏。
+
+从 v2.3.0 升级时，先从托盘退出程序，再替换 DayN1b.exe。保留原有的 data、theme 和模式标记文件。
+
+## 清单与提醒
 
 - 按住 ≡ 拖动排序，拖到其他标签可转移待办。把文本、链接或文件拖到悬浮球上可直接创建待办。
 - 删除后可用 Ctrl + Z 撤销，回收站保留七天。中键点球打开临时便签。

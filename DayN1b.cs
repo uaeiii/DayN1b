@@ -12,8 +12,8 @@ using Forms = System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("DayN1b")]
 [assembly:System.Reflection.AssemblyProduct("DayN1b")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) 2026 uaeiii")]
-[assembly:System.Reflection.AssemblyVersion("2.3.0.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("2.3.0")]
+[assembly:System.Reflection.AssemblyVersion("2.4.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("2.4.0")]
 partial class DayN1b {
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x,int y,int w,int h,uint flags);
     [StructLayout(LayoutKind.Sequential)]
@@ -353,7 +353,7 @@ partial class DayN1b {
         menu.Items.Add("临时便签",null,delegate{Scratch();});
         menu.Items.Add("专注与番茄钟",null,delegate{FocusPanel();});
         menu.Items.Add("回收站",null,delegate{if(!dialog)OpenTrash();});
-        menu.Items.Add("DayN1b 2.3.0 · 许可证",null,delegate{
+        menu.Items.Add("DayN1b 2.4.0 · 许可证",null,delegate{
             var viewer=new Window{Title="DayN1b · MITNC-1.0",Width=680,Height=510,WindowStartupLocation=WindowStartupLocation.CenterScreen};
             viewer.Content=new TextBox{Text=LicenseText(),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,
                 Padding=new Thickness(16),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,FontSize=14};

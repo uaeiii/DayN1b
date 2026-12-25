@@ -71,6 +71,8 @@ partial class DayN1b {
     void Tools(){
         Popup("清单工具",delegate(Window w,StackPanel b){
             Header(b,Current.Title);
+            Primary(b,"提醒汇总",delegate{w.Close();OpenAgenda();});
+            ActionButton(b,"应用关联备忘",delegate{w.Close();OpenAssociations();});
             ActionButton(b,focusing?Mode+"   "+TimeLeft:"专注与番茄钟",delegate{FocusEditor(null,w);});
             ActionButton(b,"临时便签   ·   中键点击悬浮球",delegate{w.Close();Scratch();});
             ActionButton(b,"回收站   ·   "+data.Trash.Count,delegate{w.Close();OpenTrash();});
@@ -79,7 +81,7 @@ partial class DayN1b {
         });
     }
     Button Extras(){
-        focusButton=Btn("•••","清单工具 · 专注、便签、回收站与设置",delegate{Tools();});
+        focusButton=Btn("•••","清单工具 · 提醒汇总、应用关联备忘、专注与设置",delegate{Tools();});
         focusButton.Foreground=Accent;focusButton.FontSize=12;focusButton.Padding=new Thickness(5,0,4,0);
         focusButton.Margin=new Thickness(4,0,0,0);return focusButton;
     }
@@ -145,6 +147,8 @@ partial class DayN1b {
         var tools=new StackPanel{Margin=general.Margin};
         Header(tools,"清单工具");
         Toggle(tools,"勾选后移到清单末尾",data.DoneLast,delegate(bool value){data.DoneLast=value;Changed();});
+        ActionButton(tools,"提醒汇总",delegate{win.Close();OpenAgenda();});
+        ActionButton(tools,"应用关联备忘",delegate{win.Close();OpenAssociations();});
         ActionButton(tools,"回收站   ·   "+data.Trash.Count,delegate{win.Close();OpenTrash();});
         ActionButton(tools,"临时便签",delegate{win.Close();Scratch();});
         ActionButton(tools,"专注与番茄钟",delegate{win.Close();FocusPanel();});

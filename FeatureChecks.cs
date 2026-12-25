@@ -19,7 +19,7 @@ partial class DayN1b {
         var list=o as object[];
         return list==null?json.Serialize(o):"["+String.Join(",",list.Select(OrderedJson))+"]";
     }
-    static void Expect(bool ok,string message){if(!ok)throw new Exception("v2.4 · "+message);}
+    static void Expect(bool ok,string message){if(!ok)throw new Exception("v2.5 · "+message);}
     Window LatestWindow(){
         return Application.Current.Windows.Cast<Window>().Last(w=>w.IsVisible&&w!=panel&&w!=dot);
     }
@@ -117,6 +117,89 @@ partial class DayN1b {
             settle();
         }
     }
+    void CheckUpgrade(string dir){
+        var original=data;
+        data=new Data();var a=Current;
+        a.Title="工作";a.Draft="尚未提交的草稿";
+        var b=new Sheet{Title="生活",Note="不在弹窗展示这段备忘",MemoHeight=105};
+        data.Tabs.Add(b);tabs.Children.Clear();activeHeader=null;Select(a,false);
+        var now=DateTime.Now;
+        var one=new Todo{Text="提交周报",Due=now.AddMinutes(-2).Ticks,Repeat=2,Interval=1};
+        var two=new Todo{Text="领取快递",Due=now.AddMinutes(-1).Ticks};
+        a.Items.Add(one);b.Items.Add(two);
+        var due=one.Due;
+        Expect(DueNow(now.Ticks)&&notices.Count==2,"batch alert");
+        ShowAlerts();ClickIn(alerts,"更多 ▾");Snapshot(alerts,"delay");
+        ClickIn(alerts,"30 分钟后");
+        Expect(one.Due==due&&one.Snooze>=now.AddMinutes(30).Ticks&&one.Snooze<now.AddMinutes(31).Ticks&&two.Snooze==0&&notices.Single()==two,"delay selected only");
+        ClickIn(alerts,"更多 ▾");
+        var date=Descendants(alerts).OfType<DatePicker>().First();
+        var time=Descendants(alerts).OfType<TextBox>().First(t=>t.Name=="SnoozeTime");
+        date.SelectedDate=DateTime.Today.AddDays(1);time.Text="17:23";ClickIn(alerts,"确定");
+        Expect(two.Snooze==DateTime.Today.AddDays(1).AddHours(17).AddMinutes(23).Ticks,"exact snooze");
+        two.Snooze=0;two.Notified=true;notices.Add(two);ShowAlerts();ClickIn(alerts,"更多 ▾");
+        Descendants(alerts).OfType<TextBox>().First(t=>t.Name=="SnoozeMinutes").Text="47";
+        ClickIn(alerts,"按分钟延后");
+        Expect(two.Snooze>=now.AddMinutes(47).Ticks&&two.Snooze<now.AddMinutes(48).Ticks,"relative snooze");
+        long next=NextAlarm(one,due);
+        one.Snooze=DeferredTime(one,new DateTime(next).AddDays(1));
+        Expect(one.Snooze==next&&one.Due==due,"cross recurrence");
+        two.Done=true;two.Snooze=0;
+        Expect(DueNow(next)&&!DueNow(next)&&notices.Single()==one&&one.Due==next,"coalesce repeat");
+        CloseAlerts();one.Due=now.AddMinutes(-10).Ticks;one.Notified=true;
+        var same=new Todo{Text=one.Text,Due=now.AddMinutes(15).Ticks};
+        for(int i=0;i<90;i++)b.Items.Add(new Todo{Text="示例 "+i});
+        b.Items.Add(same);
+        b.Items.Add(new Todo{Text="浇花",Due=now.Date.AddDays(1).AddHours(9).Ticks,Repeat=1,Done=true});
+        a.Items.Add(new Todo{Text="准备下周材料",Due=now.Date.AddDays(5).Ticks});
+        var rows=AgendaRows(data,now);
+        Expect(rows.Count==4&&rows[0].Group==0&&rows[1].Task==same&&rows[2].Next&&rows.Last().Group==3,"agenda sections");
+        OpenAgenda();var agenda=LatestWindow();Snapshot(agenda,"summary");
+        var jump=Descendants(agenda).OfType<Button>().First(v=>Object.Equals(v.ToolTip,b.Title+" · "+same.Text));
+        jump.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        panel.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(delegate{}));
+        Expect(Current==b&&a.Draft=="尚未提交的草稿"&&list.ItemContainerGenerator.ContainerFromItem(same)!=null&&redrawAgenda==null,"jump to original");
+        string path=Path.Combine(dir,"Example.exe");
+        appConfig=Path.Combine(dir,"bindings.json");
+        StoreAssociations(WithAssociation(path,a));
+        StoreAssociations(WithAssociation(path.ToUpperInvariant(),b));
+        Expect(associations.Rules.Count==1&&!Encode(data).Contains("EXAMPLE.EXE"),"local binding only");
+        Expect(SameApp(AppIdentity(new System.Windows.Interop.WindowInteropHelper(dot).Handle),typeof(DayN1b).Assembly.Location),"process path");
+        InstallForegroundListener();Expect(foregroundHook!=IntPtr.Zero,"foreground event registration");
+        StopAssociations();Expect(foregroundHook==IntPtr.Zero,"listener released");
+        Select(a);OpenAssociations();var apps=LatestWindow();Snapshot(apps,"apps");apps.Close();
+        OnActiveApp(path);
+        var hint=hintWindow;Expect(hint!=null&&!hint.ShowActivated&&Current==a,"passive hint");
+        Snapshot(hint,"hint");OnActiveApp(path);Expect(hintWindow==hint,"same program");
+        ClickIn(hint,"查看备忘");Expect(hintWindow==null&&Current==b&&a.Draft=="尚未提交的草稿","open associated memo");
+        StoreAssociations(new AppPrefs{Enabled=false,Rules=associations.Rules});OnActiveApp(path);
+        Expect(hintWindow==null,"disabled binding");StoreAssociations(WithAssociation(path,null));
+        Expect(associations.Rules.Count==0,"unbind");
+        associations=new AppPrefs();appConfig=null;
+        Expect(AgendaRows(data,now.Date.AddDays(1)).Count(v=>v.Group==0)>=2,"midnight regroup");
+        // Interrupt the final replace, edit again and keep the file locked through exit.
+        Changed();Flush();string baseline=File.ReadAllText(file);
+        using(File.Open(file,FileMode.Open,FileAccess.Read,FileShare.None)){
+            b.Note="先修改";Changed();Flush();
+            b.Note="最后修改 🌊";Changed();
+            Expect(SaveBeforeExit()&&dirty&&File.Exists(file+".pending"),"recover on locked exit");
+        }
+        save.Stop();dirty=false;
+        Expect(File.ReadAllText(file)==baseline,"failed replace leaves previous data");
+        data=LoadSnapshot(file);Expect(dirty&&Current.Note=="最后修改 🌊","latest edit restored");
+        Flush();
+        Expect(!dirty&&!File.Exists(file+".pending")&&File.ReadAllText(file+".bak")==baseline&&ReadData(file).Tabs.Last().Note=="最后修改 🌊","recovery commit");
+        var sample=new Todo{Text="☃ \"\n<&>\\\t中文🧭",Link="https://example.org/a?x=2&y=3",Done=true,Due=now.Ticks,
+            Snooze=now.Ticks,Repeat=3,BeforeDone=now.Ticks,MonthDay=31,Interval=2,Notified=true};
+        var removed=new Sheet{MemoHeight=44.5};removed.Items.Add(sample);removed.Items.Add(new Todo{Text="省略"});
+        data.Trash.Add(new Deleted{Page=removed});data.Trash.Add(new Deleted{Item=sample});
+        string encoded=Encode(data);
+        Expect(OrderedJson(json.DeserializeObject(encoded))==StableState(),"snapshot fields and escaping");
+        File.WriteAllText(file,encoded);
+        Expect(ReadData(file).Trash.First().Page.MemoHeight==44.5,"recycled sheet preference");
+        data=original;tabs.Children.Clear();activeHeader=null;Select(Current,false);HideUndo();
+        Changed();Flush();
+    }
     void CheckFeatures(){
         var prior=file;
         var previous=data;
@@ -133,6 +216,7 @@ partial class DayN1b {
             bool caught=false;try{ReadData(wrong);}catch(InvalidDataException){caught=true;}
             Expect(caught,"bad import accepted");
             data=new Data();tabs.Children.Clear();activeHeader=null;Select(Current,false);HideUndo();
+            CheckUpgrade(dir);
             TestMemoResize();
             var a=Current;name.Text="工作";note.Text="保留备忘";input.Text="整理会议纪要";Add();
             input.Text="读书 20 分钟";Add();input.Text="复习";Add();
@@ -175,9 +259,19 @@ partial class DayN1b {
             Expect(data.Scratch==""&&Current.Items.Last().Text=="临时记录","scratch");
             SaveNow();
             var exported=Path.Combine(dir,"export.json");
+            var extra=new Sheet{Title="另一页",Note="异机迁移 🧭",MemoHeight=105,Draft="草稿"};
+            extra.Items.Add(new Todo{Text="重复提醒",Due=DateTime.Today.AddDays(4).Ticks,Repeat=2,Interval=2});
+            data.Tabs.Add(extra);Changed();
             ExportTo(exported);
+            var transferred=StableState();
+            var copy=Path.Combine(Directory.CreateDirectory(Path.Combine(dir,"device-b")).FullName,"transfer.json");
+            File.Copy(exported,copy);
+            data.Tabs.Remove(extra);
             data.Scratch="before import";RemoveTab(Current);
-            ImportChecked(ReadData(exported));
+            ImportChecked(ReadData(copy));
+            Expect(StableState()==transferred,"single file transfer");
+            var previousFile=Directory.GetFiles(BackupDir,"before-import*.json").Single();
+            Expect(ReadData(previousFile).Scratch=="before import","target backup content");
             Expect(Current.Title=="工作"&&Current.Items.Count==3&&data.Scratch==""&&data.Ring,"import restore");
             Expect(Directory.GetFiles(BackupDir,"before-import*.json").Length==1,"safety copy");
             var local=Path.Combine(dir,"data","lists.json");var marker=Path.Combine(dir,"portable.flag");
@@ -202,7 +296,7 @@ partial class DayN1b {
             running=false;alarms.Stop();
             Expect(dueTask.Notified&&alerts==null,"dismiss");
             data.Ring=true;UpdateDial();Settings();w=LatestWindow();Snapshot(w,"general");ClickIn(w,"工具");Snapshot(w,"tools");ClickIn(w,"数据");Snapshot(w,"data");w.Close();
-            File.WriteAllText("features-ok.txt","old JSON, validation, moves, trash, drag payloads, repeat, reminders, focus, dial, scratch, memo resize, portable, backups, shortcut, settings OK");
+            File.WriteAllText("features-ok.txt","v2.5: single file transfer, delay, agenda, app matching, locked exit, sparse encoding, old JSON, validation, moves, trash, drag payloads, repeat, reminders, focus, dial, scratch, memo resize, portable, backups, shortcut, settings OK");
         }finally{
             save.Stop();dirty=false;file=prior;data=previous;isPortable=false;
             tabs.Children.Clear();activeHeader=null;Select(Current,false);HideUndo();UpdateDial();

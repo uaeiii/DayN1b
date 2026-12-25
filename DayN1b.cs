@@ -12,8 +12,8 @@ using Forms = System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("DayN1b")]
 [assembly:System.Reflection.AssemblyProduct("DayN1b")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) 2026 uaeiii")]
-[assembly:System.Reflection.AssemblyVersion("2.4.0.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("2.4.0")]
+[assembly:System.Reflection.AssemblyVersion("2.5.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("2.5.0")]
 partial class DayN1b {
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x,int y,int w,int h,uint flags);
     [StructLayout(LayoutKind.Sequential)]
@@ -269,7 +269,13 @@ partial class DayN1b {
         };
     }
     bool quitting;
-    void Quit(){quitting=true;Flush();Application.Current.Shutdown();}
+    void Quit(){
+        if(!SaveBeforeExit()){
+            MessageBox.Show("清单和恢复副本都未能写入，已取消退出。请检查文件夹权限或磁盘空间，然后重试。","DayN1b");
+            return;
+        }
+        quitting=true;Application.Current.Shutdown();
+    }
     Point CursorPoint(){var p=Forms.Cursor.Position;return new Point(p.X/scale,p.Y/scale);}
     Rect Area() {
         var a=Forms.Screen.FromPoint(new System.Drawing.Point((int)((dot.Left+dot.Width/2)*scale),(int)((dot.Top+dot.Height/2)*scale))).WorkingArea;
@@ -326,8 +332,9 @@ partial class DayN1b {
     }
     void Init(string path) {
         file=path;
-        data=File.Exists(file)?ReadData(file):new Data();
+        data=LoadSnapshot(file);
         save.Tick+=delegate{Flush();};
+        if(dirty)Flush();
         Skins=ReadThemes(ThemeFolder);front=data.Pin;PaintSkin(FindSkin(data.Theme));Build();
         var src=HwndSource.FromHwnd(new WindowInteropHelper(dot).EnsureHandle());
         scale=src.CompositionTarget.TransformToDevice.M11;
@@ -350,10 +357,12 @@ partial class DayN1b {
         tray=new Forms.NotifyIcon{Text="DayN1b · 桌面清单",Icon=icon,Visible=true};
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add("设置",null,delegate{Settings();});
+        menu.Items.Add("提醒汇总",null,delegate{OpenAgenda();});
+        menu.Items.Add("应用关联备忘",null,delegate{OpenAssociations();});
         menu.Items.Add("临时便签",null,delegate{Scratch();});
         menu.Items.Add("专注与番茄钟",null,delegate{FocusPanel();});
         menu.Items.Add("回收站",null,delegate{if(!dialog)OpenTrash();});
-        menu.Items.Add("DayN1b 2.4.0 · 许可证",null,delegate{
+        menu.Items.Add("DayN1b 2.5.0 · 许可证",null,delegate{
             var viewer=new Window{Title="DayN1b · MITNC-1.0",Width=680,Height=510,WindowStartupLocation=WindowStartupLocation.CenterScreen};
             viewer.Content=new TextBox{Text=LicenseText(),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,
                 Padding=new Thickness(16),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,FontSize=14};
@@ -362,9 +371,16 @@ partial class DayN1b {
         menu.Items.Add("重置悬浮球位置",null,delegate{Reset();panel.Hide();});
         menu.Items.Add("退出 DayN1b",null,delegate{Quit();});
         tray.ContextMenuStrip=menu;
-        Application.Current.Exit+=delegate{StopTimers();Flush();tray.Dispose();menu.Dispose();icon.Dispose();};
+        dot.Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e){
+            if(quitting)return;
+            if(!SaveBeforeExit()){
+                e.Cancel=true;
+                MessageBox.Show("清单和恢复副本都未能写入，已取消退出。请检查文件夹权限或磁盘空间。","DayN1b");
+            }else quitting=true;
+        };
+        Application.Current.Exit+=delegate{StopAssociations();StopTimers();if(!quitting)SaveBeforeExit();tray.Dispose();menu.Dispose();icon.Dispose();};
         StartTimers();
-        dot.Loaded+=delegate{Poll();};
+        dot.Loaded+=delegate{Poll();LoadAssociations();};
         dot.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,new Action(ConfigureStartup));
         Application.Current.Run(dot);
     }

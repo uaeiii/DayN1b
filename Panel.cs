@@ -80,7 +80,7 @@ partial class DayN1b {
         int index=data.Tabs.IndexOf(sheet);
         if(index<0)return;
         var r=new Deleted{Page=sheet,Position=index};
-        data.Tabs.RemoveAt(index);
+        data.Tabs.RemoveAt(index);SyncAssociations();
         if(data.Tabs.Count==0){var blank=new Sheet();data.Tabs.Add(blank);r.Placeholder=blank.Id;}
         StoreDeletion(r);
         tabs.Children.RemoveAt(index);
@@ -144,6 +144,9 @@ partial class DayN1b {
                 if(item==null)return;
                 item.Text=edit.Text;Owner.Changed();
             };
+        }
+        public void Locate(){
+            BringIntoView();edit.Focus();edit.SelectAll();
         }
         public void RefreshState(){check.IsChecked=item!=null&&item.Done;ApplyStyle();}
         void ApplyStyle(){

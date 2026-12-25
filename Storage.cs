@@ -97,7 +97,7 @@ partial class DayN1b {
         save.Stop();
         if(!dirty)return;
         try {
-            Persist(file,json.Serialize(data));
+            CommitSnapshot();
             DailyBackup();
             dirty=false;
             save.Interval=SaveDelay;

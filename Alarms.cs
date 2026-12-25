@@ -77,6 +77,7 @@ partial class DayN1b {
         return Clamp(ms+40,120,TimeSpan.FromHours(25).TotalMilliseconds);
     }
     void Schedule(){
+        if(redrawAgenda!=null)redrawAgenda();
         if(!running)return;
         alarms.Stop();
         DateTime now=DateTime.Now;
@@ -146,9 +147,9 @@ partial class DayN1b {
     void RefreshRows(){
         if(list!=null){
             completed=Current.Items.Count(x=>x.Done);Count();
-            foreach(var x in Current.Items.Where(x=>x.Due!=0||x.Notified)){
-                var holder=list.ItemContainerGenerator.ContainerFromItem(x);
-                if(holder!=null){var row=FindChild<TaskRow>(holder);if(row!=null)row.RefreshState();}
+            var host=FindChild<VirtualizingStackPanel>(list);
+            if(host!=null)foreach(UIElement cell in host.Children){
+                var row=FindChild<TaskRow>(cell);if(row!=null)row.RefreshState();
             }
         }else UpdateDial();
     }
@@ -160,9 +161,10 @@ partial class DayN1b {
         if(notices.Count==0&&focusNotice==null){CloseAlerts();return;}
         var win=alerts;
         if(win==null){
-            win=ToolWindow("DayN1b · 提醒",354);
+            win=ToolWindow("DayN1b · 提醒",370);
             win.ShowActivated=false;
             alerts=win;
+            win.SizeChanged+=delegate{var edge=Area();win.Top=Math.Max(edge.Top,edge.Bottom-win.ActualHeight-12);};
             win.Closed+=delegate{if(alerts==win){alerts=null;notices.Clear();focusNotice=null;}};
         }
         var body=Body(win);
@@ -179,14 +181,7 @@ partial class DayN1b {
             if(!owners.TryGetValue(task,out tab))tab=data.Tabs.FirstOrDefault(x=>x.Items.Contains(task));
             if(tab==null)continue;
             body.Children.Add(Wrap(tab.Title+"   ·   "+When(task)));Header(body,task.Text);
-            Action<int> choose=delegate(int n){
-                notices.Remove(task);
-                if(n==1){task.Notified=false;task.Snooze=DateTime.Now.AddMinutes(10).Ticks;}
-                if(n==2){DoneChanged(task,true);if(data.DoneLast)SendToEnd(task);}
-                Changed();RefreshRows();ShowAlerts();Schedule();
-            };
-            var done=Btn("完成","完成待办",()=>choose(2));done.Background=Accent;done.Foreground=OnAccent;
-            body.Children.Add(Line(Btn("忽略","本次不再提醒",()=>choose(0)),done,Btn("10 分钟后","稍后再提醒",()=>choose(1))));
+            NoticeActions(body,task);
         }
         if(!win.IsVisible)win.Show();
         win.UpdateLayout();var a=Area();win.Left=a.Right-win.ActualWidth-12;win.Top=a.Bottom-win.ActualHeight-12;

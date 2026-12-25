@@ -139,8 +139,9 @@ partial class DayN1b {
     }
     void Migrate(string target,string flag,bool portable){
         SaveNow();
+        if(File.Exists(target+".pending"))throw new IOException("目标位置有尚未恢复的清单。请先恢复该位置的内容。");
         Preserve(target,"before-switch");
-        Persist(target,json.Serialize(data));
+        Persist(target,Encode(data));
         StoreMode(flag,portable);
         file=target;isPortable=portable;backed=DateTime.MinValue;
         DailyBackup();
@@ -172,7 +173,7 @@ partial class DayN1b {
         SaveNow();Preserve(file,"before-import");
         int savedMods=data.Mods,savedKey=data.KeyCode;
         if(!testing&&!Bind(next.Mods,next.KeyCode))throw new IOException("导入的快捷键已被占用，请更改快捷键后重试。");
-        try{Persist(file,json.Serialize(next));}
+        try{Persist(file,Encode(next));}
         catch{if(!testing)Bind(savedMods,savedKey);throw;}
         StopFocus();CloseAlerts();
         data=next;dirty=false;save.Stop();undoTimer.Stop();Expire();
@@ -180,7 +181,7 @@ partial class DayN1b {
         SetSize(data.Size,false);
         if(data.Placed){dot.Left=data.X;dot.Top=data.Y;Place(false);}else Reset();
         if(tabs!=null){tabs.Children.Clear();activeHeader=null;Select(Current,false);HideUndo();}
-        UpdateDial();Schedule();
+        UpdateDial();SyncAssociations();Schedule();
     }
     static string StartupPath(){
         var dir=Environment.GetFolderPath(Environment.SpecialFolder.Startup);

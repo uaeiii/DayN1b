@@ -41,7 +41,7 @@ partial class DayN1b {
             destination=data.Tabs.FirstOrDefault(x=>x.Id==r.Parent)??Current;
             destination.Items.Insert(Math.Min(destination.Items.Count,r.Position),r.Item);
         }
-        Select(destination);if(r.Item!=null)list.ScrollIntoView(r.Item);
+        Select(destination);if(r.Page!=null)SyncAssociations();if(r.Item!=null)list.ScrollIntoView(r.Item);
         Schedule();
     }
     object sorting;

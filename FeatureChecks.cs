@@ -19,7 +19,7 @@ partial class DayN1b {
         var list=o as object[];
         return list==null?json.Serialize(o):"["+String.Join(",",list.Select(OrderedJson))+"]";
     }
-    static void Expect(bool ok,string message){if(!ok)throw new Exception("v2.5 · "+message);}
+    static void Expect(bool ok,string message){if(!ok)throw new Exception("v2.6 · "+message);}
     Window LatestWindow(){
         return Application.Current.Windows.Cast<Window>().Last(w=>w.IsVisible&&w!=panel&&w!=dot);
     }
@@ -117,7 +117,31 @@ partial class DayN1b {
             settle();
         }
     }
+    void CheckPicker(){
+        var t=new TimePicker(new DateTime(2028,2,28,23,59,0));
+        t.Day.Step(1);t.Hour.Step(1);t.Minute.Step(1);
+        Expect(t.Value==new DateTime(2028,2,29),"date and independent wheel wrap");
+        t.Minute.Step(-1);t.Day.Step(1);t.Hour.Step(-1);
+        Expect(t.Value==new DateTime(2028,3,1,23,59,0),"backwards wrap");
+        t.Day.Set(0);t.Day.Step(-1);Expect(t.Day.Value==0&&!t.Validate(),"calendar minimum and past time");
+        t.Day.Set(DayIndex(DateTime.MaxValue));t.Day.Step(1);
+        Expect(t.Value.Date==DateTime.MaxValue.Date,"calendar maximum");
+        var m=t.Minute;
+        m.Measure(new Size(90,160));m.Arrange(new Rect(0,0,90,160));
+        m.BeginDrag(80);m.DragTo(47);
+        Expect(m.Value==0,"drag up over 59");
+        m.EndDrag(new Point(30,16));Expect(m.Value==1,"drag two rows in total");
+        m.BeginDrag(16);m.EndDrag(new Point(30,65));Expect(m.Value==59,"snap downward");
+        m.BeginDrag(112);m.EndDrag(new Point(30,112));Expect(m.Value==0,"click neighbor");
+        m.BeginDrag(112);m.EndDrag(new Point(-1,112));Expect(m.Value==0,"outside click");
+        Expect(NextMinute(new DateTime(2027,12,31,23,59,58))==new DateTime(2028,1,1),"midnight");
+        var task=new Todo{Repeat=2,Interval=3};
+        var choice=new RepeatChoice(task);
+        int interval;
+        Expect(choice.Mode==2&&choice.GetInterval(out interval)&&interval==3,"legacy interval");
+    }
     void CheckUpgrade(string dir){
+        CheckPicker();
         var original=data;
         data=new Data();var a=Current;
         a.Title="工作";a.Draft="尚未提交的草稿";
@@ -129,18 +153,20 @@ partial class DayN1b {
         a.Items.Add(one);b.Items.Add(two);
         var due=one.Due;
         Expect(DueNow(now.Ticks)&&notices.Count==2,"batch alert");
-        ShowAlerts();ClickIn(alerts,"更多 ▾");Snapshot(alerts,"delay");
-        ClickIn(alerts,"30 分钟后");
-        Expect(one.Due==due&&one.Snooze>=now.AddMinutes(30).Ticks&&one.Snooze<now.AddMinutes(31).Ticks&&two.Snooze==0&&notices.Single()==two,"delay selected only");
-        ClickIn(alerts,"更多 ▾");
-        var date=Descendants(alerts).OfType<DatePicker>().First();
-        var time=Descendants(alerts).OfType<TextBox>().First(t=>t.Name=="SnoozeTime");
-        date.SelectedDate=DateTime.Today.AddDays(1);time.Text="17:23";ClickIn(alerts,"确定");
-        Expect(two.Snooze==DateTime.Today.AddDays(1).AddHours(17).AddMinutes(23).Ticks,"exact snooze");
-        two.Snooze=0;two.Notified=true;notices.Add(two);ShowAlerts();ClickIn(alerts,"更多 ▾");
-        Descendants(alerts).OfType<TextBox>().First(t=>t.Name=="SnoozeMinutes").Text="47";
-        ClickIn(alerts,"按分钟延后");
-        Expect(two.Snooze>=now.AddMinutes(47).Ticks&&two.Snooze<now.AddMinutes(48).Ticks,"relative snooze");
+        ShowAlerts();ClickIn(alerts,"稍后提醒");
+        var first=Descendants(alerts).OfType<TimePicker>().First();
+        first.Day.Set(DayIndex(now)-1);ClickIn(alerts,"确定");
+        Expect(one.Snooze==0&&notices.Count==2,"reject past delay");
+        first.Day.Set(DayIndex(now)+1);first.Hour.Set(11);first.Minute.Set(36);
+        Snapshot(alerts,"delay");
+        ClickIn(alerts,"稍后提醒");
+        var second=Descendants(alerts).OfType<TimePicker>().Last();
+        second.Day.Set(DayIndex(now)+1);second.Hour.Set(17);second.Minute.Set(23);
+        ClickIn(alerts,"确定");
+        Expect(one.Due==due&&one.Snooze==first.Value.Ticks&&two.Snooze==0&&notices.Single()==two,"delay selected only");
+        Expect(FindChild<TimePicker>(alerts).Value==second.Value,"other selection survives");
+        ClickIn(alerts,"确定");
+        Expect(two.Snooze==now.Date.AddDays(1).AddHours(17).AddMinutes(23).Ticks&&postpone.Count==0,"exact snooze");
         long next=NextAlarm(one,due);
         one.Snooze=DeferredTime(one,new DateTime(next).AddDays(1));
         Expect(one.Snooze==next&&one.Due==due,"cross recurrence");
@@ -240,7 +266,8 @@ partial class DayN1b {
             x.Interval=2;x.Repeat=2;Expect(NextAlarm(x,x.Due)==x.Due+14*TimeSpan.TicksPerDay,"fortnight");
             var now=DateTime.Now.Ticks;x.Due=now-TimeSpan.TicksPerDay*2;x.Repeat=1;x.Interval=1;x.Done=true;
             Expect(DueNow(now)&&!x.Done&&x.Due==now&&!DueNow(now)&&notices.Count==1,"catch-up");
-            ShowAlerts();Snapshot(alerts,"alert");ClickIn(alerts,"10 分钟后");
+            ShowAlerts();Snapshot(alerts,"alert");ClickIn(alerts,"稍后提醒");
+            FindChild<TimePicker>(alerts).Day.Set(DayIndex(DateTime.Today)+1);ClickIn(alerts,"确定");
             Expect(x.Snooze>now&&!DueNow(now)&&DueNow(x.Snooze),"snooze");
             ShowAlerts();ClickIn(alerts,"完成");Expect(x.Done&&x.Due>now,"finish");
             long scheduled=x.Due;DoneChanged(x,false);DoneChanged(x,true);Expect(x.Due==scheduled,"recurrence recheck");
@@ -250,8 +277,24 @@ partial class DayN1b {
             Capture(ball,"dial.png");
             SetSize(56,true);dot.UpdateLayout();Expect(dot.ActualWidth==56,"small clock");
             SetSize(80,true);
-            TaskOptions(x);var w=LatestWindow();Snapshot(w,"actions");AlarmEditor(x,w);Snapshot(w,"schedule");
-            ClickIn(w,"明早 9 点");ClickIn(w,"保存提醒");Expect(!x.Done&&new DateTime(x.Due).Hour==9,"editor");
+            TaskOptions(x);var w=LatestWindow();Snapshot(w,"actions");
+            Action openReminder=delegate{
+                Descendants(w).OfType<Button>().First(v=>System.Windows.Automation.AutomationProperties.GetName(v)=="提醒与重复")
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                w.UpdateLayout();
+            };
+            openReminder();
+            var picker=FindChild<TimePicker>(w);
+            picker.Day.Step(1);ClickIn(w,"每月");ClickIn(w,"取消");
+            Expect(x.Due==scheduled&&x.Repeat==1&&x.Done,"cancel preserves the original reminder");
+            TaskOptions(x);w=LatestWindow();openReminder();picker=FindChild<TimePicker>(w);
+            picker.Day.Set(DayIndex(DateTime.Today)+1);picker.Hour.Set(9);picker.Minute.Set(18);
+            picker.Minute.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice,Environment.TickCount,120){RoutedEvent=Mouse.MouseWheelEvent});
+            Expect(picker.Minute.Value==17,"mouse wheel selects individual minutes");
+            ClickIn(w,"每月");ClickIn(w,"每周");ClickIn(w,"不重复");ClickIn(w,"每天");
+            Snapshot(w,"schedule");
+            ClickIn(w,"保存提醒");
+            Expect(!x.Done&&new DateTime(x.Due)==picker.Value&&x.Repeat==1&&x.Interval==1,"editor");
             FocusPanel();w=LatestWindow();Snapshot(w,"focus");ClickIn(w,"开始专注");
             Expect(focusing&&left==1500&&pulse.IsEnabled,"focus");PauseFocus();Expect(paused&&!pulse.IsEnabled,"pause");PauseFocus();
             until=DateTime.UtcNow.AddSeconds(-2);TickFocus();Expect(!focusing&&focusNotice!=null,"focus end");CloseAlerts();
@@ -296,7 +339,7 @@ partial class DayN1b {
             running=false;alarms.Stop();
             Expect(dueTask.Notified&&alerts==null,"dismiss");
             data.Ring=true;UpdateDial();Settings();w=LatestWindow();Snapshot(w,"general");ClickIn(w,"工具");Snapshot(w,"tools");ClickIn(w,"数据");Snapshot(w,"data");w.Close();
-            File.WriteAllText("features-ok.txt","v2.5: single file transfer, delay, agenda, app matching, locked exit, sparse encoding, old JSON, validation, moves, trash, drag payloads, repeat, reminders, focus, dial, scratch, memo resize, portable, backups, shortcut, settings OK");
+            File.WriteAllText("features-ok.txt","Reminder wheels, drag, cancel, snooze, agenda, app matching, locked exit, sparse encoding, old JSON, file transfer, validation, moves, trash, drag payloads, repeat, reminders, focus, dial, scratch, memo resize, portable, backups, shortcut, settings OK");
         }finally{
             save.Stop();dirty=false;file=prior;data=previous;isPortable=false;
             tabs.Children.Clear();activeHeader=null;Select(Current,false);HideUndo();UpdateDial();

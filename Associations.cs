@@ -145,6 +145,7 @@ partial class DayN1b {
                 body.Children.Add(Label("要打开的清单",12));
                 var groups=new ComboBox{Height=34,Margin=new Thickness(0,5,0,6),VerticalContentAlignment=VerticalAlignment.Center,
                     ItemsSource=data.Tabs.Select((t,i)=>(i+1)+"   "+t.Title).ToArray(),SelectedIndex=data.Tabs.IndexOf(selected)};
+                StyleSelector(groups);
                 groups.SelectionChanged+=delegate{if(groups.SelectedIndex>=0)selected=data.Tabs[groups.SelectedIndex];};
                 body.Children.Add(groups);
                 Primary(body,"＋  选择应用并关联",delegate{

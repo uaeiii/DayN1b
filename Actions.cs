@@ -191,16 +191,21 @@ partial class DayN1b {
             Header(body,item.Text);
             if(!String.IsNullOrWhiteSpace(item.Link)){
                 body.Children.Add(Wrap(item.Link));
-                ActionButton(body,"打开关联文件或网页",delegate{OpenTarget(w,item.Link);});
+                MenuAction(body,"打开关联文件或网页","M8,3 H3 V15 H15 V10 M9,9 L16,2 M10,2 H16 V8","",delegate{OpenTarget(w,item.Link);});
             }
-            ActionButton(body,"提醒与重复"+(item.Due>0?"   ·   "+When(item):""),delegate{AlarmEditor(item,w);});
-            ActionButton(body,"开始专注   ·   "+data.FocusMinutes+" 分钟",delegate{FocusEditor(item,w);});
-            ActionButton(body,"移至顶部",delegate{Current.Items.Move(Current.Items.IndexOf(item),0);Changed();w.Close();});
+            MenuAction(body,"提醒与重复","M4,7 A5,5 0 0 1 14,7 V10 L16,13 H2 L4,10 Z M7,15 A2.2,2.2 0 0 0 11,15",
+                item.Due>0?When(item):"设置时间",delegate{AlarmEditor(item,w);});
+            MenuAction(body,"开始专注","M9,4 A6,6 0 1 1 8.99,4 M7,1.5 H11 M9,7 V10 L11,11",
+                data.FocusMinutes+" 分钟",delegate{FocusEditor(item,w);});
+            MenuAction(body,"移至顶部","M3,2 H15 M4,10 L9,5 14,10 M9,5 V16","",
+                delegate{Current.Items.Move(Current.Items.IndexOf(item),0);Changed();w.Close();});
             if(data.Tabs.Count>1){
                 var to=new ComboBox{ItemsSource=data.Tabs.Where(t=>t!=Current).Select(t=>t.Title),SelectedIndex=0,Height=31,VerticalContentAlignment=VerticalAlignment.Center};
-                body.Children.Add(Line(to,Btn("移至清单","转移待办",delegate{
+                StyleSelector(to);
+                var move=Line(to,Btn("移至清单","转移待办",delegate{
                     if(to.SelectedIndex>=0)MoveTo(item,data.Tabs.Where(t=>t!=Current).ElementAt(to.SelectedIndex),true);w.Close();
-                })));
+                }));
+                move.Margin=new Thickness(0,10,0,0);body.Children.Add(move);
             }
         });
     }
@@ -212,7 +217,7 @@ partial class DayN1b {
             pad.AcceptsReturn=true;pad.TextWrapping=TextWrapping.Wrap;pad.Height=184;
             pad.VerticalContentAlignment=VerticalAlignment.Top;pad.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
             stack.Children.Add(Box(pad,Memo,10,8));
-            var expire=new CheckBox{Content="最后编辑 24 小时后清空",Foreground=Ink,IsChecked=data.ScratchUntil>0,Margin=new Thickness(0,14,0,8)};
+            var expire=new OptionToggle{Content="最后编辑 24 小时后清空",IsChecked=data.ScratchUntil>0,Margin=new Thickness(0,14,0,8)};
             stack.Children.Add(expire);
             Action savePad=delegate{
                 bool wasTimed=data.ScratchUntil!=0;

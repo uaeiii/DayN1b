@@ -23,56 +23,43 @@ partial class DayN1b {
         if(done){DoneChanged(task,true);if(data.DoneLast)SendToEnd(task);}
         Changed();RefreshRows();ShowAlerts();Schedule();
     }
+    // Rebuilding a batch after one notice is handled must not reset another picker.
+    readonly Dictionary<Todo,DateTime> postpone=new Dictionary<Todo,DateTime>();
     void NoticeActions(StackPanel body,Todo task){
         var done=Btn("完成","完成待办",()=>ResolveNotice(task,true,null));
-        done.Background=Accent;done.Foreground=OnAccent;
-        var later=Btn("10 分钟后","仅推迟本次提醒",()=>ResolveNotice(task,false,DateTime.Now.AddMinutes(10)));
-        var more=Btn("更多 ▾","选择稍后提醒的时间",delegate{});
-        more.Foreground=Accent;
+        done.Background=Accent;done.Foreground=OnAccent;done.MinWidth=70;
+        var later=Btn("稍后提醒","选择本次提醒的时间",delegate{});
+        later.Background=Mist;later.Foreground=Ink;later.MinWidth=94;
+        later.Margin=new Thickness(0,0,8,0);
         var skip=Btn("忽略","本次不再提醒",()=>ResolveNotice(task,false,null));
-        body.Children.Add(Line(skip,done,more,later));
-        var area=new StackPanel{Visibility=Visibility.Collapsed,Margin=new Thickness(0,7,0,5)};
+        skip.HorizontalAlignment=HorizontalAlignment.Left;
+        var row=Line(skip,done,later);row.Margin=new Thickness(0,2,0,8);
+        body.Children.Add(row);
+        var area=new StackPanel{Margin=new Thickness(0,1,0,12),Visibility=Visibility.Collapsed};
         body.Children.Add(area);
-        more.Click+=delegate{
-            bool show=area.Visibility!=Visibility.Visible;
-            area.Visibility=show?Visibility.Visible:Visibility.Collapsed;
-            more.Content=show?"收起 ▴":"更多 ▾";
-            if(!show||area.Children.Count!=0)return;
-            Action<DateTime> pick=t=>ResolveNotice(task,false,t);
-            var quick=Across(Btn("30 分钟后","",()=>pick(DateTime.Now.AddMinutes(30))),
-                Btn("1 小时后","",()=>pick(DateTime.Now.AddHours(1))),
-                Btn("明早 9 点","",()=>pick(DateTime.Today.AddDays(1).AddHours(9))));
-            foreach(Button b in quick.Children){b.Foreground=Accent;b.Background=Mist;b.Margin=new Thickness(0,0,4,0);}
-            area.Children.Add(quick);
-            var at=DateTime.Now.AddHours(2);
-            var date=new DatePicker{SelectedDate=at.Date,Width=143,Height=32,VerticalContentAlignment=VerticalAlignment.Center};
-            var time=Field(at.ToString("HH:mm",CultureInfo.InvariantCulture));
-            time.Name="SnoozeTime";time.Width=65;time.Height=32;time.Background=Mist;time.Margin=new Thickness(5,0,5,0);time.TextAlignment=TextAlignment.Center;
-            var message=Wrap("也可以指定日期和时间，例如 15:30。");
-            var minutes=Number(20,65);minutes.Name="SnoozeMinutes";minutes.MaxLength=5;
-            var delay=Btn("按分钟延后","可选 1 至 10080 分钟",delegate{
-                int n;
-                if(!Int32.TryParse(minutes.Text.Trim(),out n)||n<1||n>10080){
-                    message.Text="请输入 1 至 10080 之间的整分钟数。";return;
-                }
-                pick(DateTime.Now.AddMinutes(n));
-            });
-            delay.Foreground=Accent;delay.Background=Mist;
-            area.Children.Add(Across(minutes,Label("  分钟    ",13),delay));
-            var apply=Btn("确定","按指定时间提醒",delegate{
-                DateTime clock;
-                if(date.SelectedDate==null||!DateTime.TryParseExact(time.Text.Trim(),new[]{"H:mm","HH:mm"},CultureInfo.InvariantCulture,DateTimeStyles.None,out clock)){
-                    message.Text="请填写日期和 24 小时制时间。";return;
-                }
-                var when=date.SelectedDate.Value.Date+clock.TimeOfDay;
-                if(when<=DateTime.Now){message.Text="请选择将来的时间。";return;}
-                pick(when);
-            });
-            apply.Background=Accent;apply.Foreground=OnAccent;
-            area.Children.Add(Across(date,time,apply));area.Children.Add(message);
+        Action open=delegate{
+            DateTime at;
+            if(!postpone.TryGetValue(task,out at))at=NextMinute(DateTime.Now);
+            var picker=new TimePicker(at);
+            Action remember=delegate{postpone[task]=picker.Value;};
+            picker.Day.Changed+=remember;picker.Hour.Changed+=remember;picker.Minute.Changed+=remember;
+            remember();
+            area.Children.Add(picker);
             long next=NextAlarm(task,task.Due);
-            if(next!=0)area.Children.Add(Wrap("延后至 "+new DateTime(next).ToString("MM/dd HH:mm")+" 或更晚，将与下一次提醒合并。"));
+            if(next!=0)area.Children.Add(Wrap("超过 "+new DateTime(next).ToString("MM/dd HH:mm")+" 将与下一次提醒合并。"));
+            Primary(area,"确定",delegate{
+                if(picker.Validate())ResolveNotice(task,false,picker.Value);
+            });
+            later.Content="收起";area.Visibility=Visibility.Visible;
         };
+        later.Click+=delegate{
+            if(area.Visibility==Visibility.Collapsed)open();
+            else{
+                later.Content="稍后提醒";area.Visibility=Visibility.Collapsed;
+                area.Children.Clear();postpone.Remove(task);
+            }
+        };
+        if(postpone.ContainsKey(task))open();
     }
 
     sealed class AgendaItem {

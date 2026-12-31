@@ -154,18 +154,19 @@ partial class DayN1b {
         }else UpdateDial();
     }
     void CloseAlerts(){
-        notices.Clear();focusNotice=null;
+        notices.Clear();postpone.Clear();focusNotice=null;
         if(alerts!=null){var old=alerts;alerts=null;old.Close();}
     }
     void ShowAlerts(){
         if(notices.Count==0&&focusNotice==null){CloseAlerts();return;}
+        if(postpone.Count!=0)foreach(var key in postpone.Keys.ToArray())if(!notices.Contains(key))postpone.Remove(key);
         var win=alerts;
         if(win==null){
             win=ToolWindow("DayN1b · 提醒",370);
             win.ShowActivated=false;
             alerts=win;
             win.SizeChanged+=delegate{var edge=Area();win.Top=Math.Max(edge.Top,edge.Bottom-win.ActualHeight-12);};
-            win.Closed+=delegate{if(alerts==win){alerts=null;notices.Clear();focusNotice=null;}};
+            win.Closed+=delegate{if(alerts==win){alerts=null;notices.Clear();postpone.Clear();focusNotice=null;}};
         }
         var body=Body(win);
         if(focusNotice!=null){
@@ -195,38 +196,103 @@ partial class DayN1b {
         foreach(var f in fields)row.Children.Add(f);
         return row;
     }
+    sealed class RepeatChoice : StackPanel {
+        readonly Button[] options=new Button[4];
+        readonly Button intervalButton;
+        readonly TextBox number;
+        readonly StackPanel details;
+        readonly TextBlock unit;
+        public int Mode {get;private set;}
+        public RepeatChoice(Todo task){
+            Margin=new Thickness(0,8,0,4);
+            number=Number(task.Interval,52);number.MaxLength=3;
+            unit=Label("",13);
+            details=Across(Label("每   ",13),number,unit);
+            details.Visibility=Visibility.Collapsed;
+            intervalButton=Btn("","调整重复间隔",delegate{
+                details.Visibility=details.IsVisible?Visibility.Collapsed:Visibility.Visible;
+                if(details.IsVisible){number.Focus();number.SelectAll();}
+                UpdateInterval();
+            });
+            intervalButton.FontSize=12;intervalButton.Height=25;
+            var heading=Line(Caption("重复",13,Ink,true),intervalButton);
+            heading.Margin=new Thickness(0,0,0,6);Children.Add(heading);
+            var buttons=new System.Windows.Controls.Primitives.UniformGrid{Columns=4};
+            string[] labels={"不重复","每天","每周","每月"};
+            for(int i=0;i<labels.Length;i++){
+                int index=i;
+                var b=options[i]=Btn(labels[i],labels[i],()=>SelectMode(index));
+                b.FontSize=13;b.Padding=new Thickness(2,0,2,0);
+                buttons.Children.Add(b);
+            }
+            Children.Add(Box(buttons,Mist,16,3));Children.Add(details);
+            number.TextChanged+=delegate{UpdateInterval();};
+            Mode=task.Repeat;SelectMode(task.Repeat);
+        }
+        void SelectMode(int index){
+            if(Mode!=index){
+                details.Visibility=Visibility.Collapsed;
+                number.Text="1";
+            }
+            Mode=index;
+            for(int i=0;i<options.Length;i++){
+                options[i].Background=i==index?Accent:Brushes.Transparent;
+                options[i].Foreground=i==index?OnAccent:Muted;
+                options[i].FontWeight=i==index?FontWeights.SemiBold:FontWeights.Normal;
+            }
+            intervalButton.Visibility=index==0?Visibility.Hidden:Visibility.Visible;
+            UpdateInterval();
+        }
+        void UpdateInterval(){
+            string units=new[]{"","天","周","个月"}[Mode];
+            unit.Text="   "+units;
+            int n;
+            intervalButton.Content=(int.TryParse(number.Text,out n)&&n>1&&n<=365?"每 "+n+" "+units:"自定义间隔")+
+                (details.Visibility==Visibility.Visible?"  ▴":"  ▾");
+        }
+        public bool GetInterval(out int interval){
+            interval=1;
+            if(Mode==0||int.TryParse(number.Text,out interval)&&interval>=1&&interval<=365)return true;
+            details.Visibility=Visibility.Visible;UpdateInterval();number.Focus();number.SelectAll();
+            return false;
+        }
+    }
+
     void AlarmEditor(Todo task,Window win){
         var body=Body(win);win.Title="提醒与重复";Header(body,task.Text);
-        DateTime due=task.Due==0?DateTime.Now.AddMinutes(30):new DateTime(task.Due);
-        var date=new DatePicker{SelectedDate=due.Date,Width=162,Height=32,VerticalContentAlignment=VerticalAlignment.Center};
-        var time=Field(due.ToString("HH:mm"));time.Background=Mist;time.Width=90;time.Height=32;time.TextAlignment=TextAlignment.Center;
-        body.Children.Add(Label("首次提醒  ·  本地时间",12));
-        body.Children.Add(Across(date,Label("    ",12),time));
-        Action<DateTime> set=delegate(DateTime v){date.SelectedDate=v.Date;time.Text=v.ToString("HH:mm");};
-        body.Children.Add(Across(Btn("10 分钟后","",()=>set(DateTime.Now.AddMinutes(10))),Btn("半小时后","",()=>set(DateTime.Now.AddMinutes(30))),Btn("明早 9 点","",()=>set(DateTime.Today.AddDays(1).AddHours(9)))));
-        var repeat=new ComboBox{ItemsSource=new[]{"仅一次","按天","按周","按月"},SelectedIndex=task.Repeat,Width=105,Height=32,VerticalContentAlignment=VerticalAlignment.Center};
-        var interval=Number(task.Interval,50);
-        interval.IsEnabled=task.Repeat!=0;repeat.SelectionChanged+=delegate{interval.IsEnabled=repeat.SelectedIndex!=0;};
-        body.Children.Add(Label("重复方式",12));
-        body.Children.Add(Across(repeat,Label("    间隔  ",13),interval,Label("   个周期",12)));
-        body.Children.Add(Wrap("勾选重复待办后，到下次提醒时自动恢复为未完成。退出期间错过的提醒会在下次启动时显示。"));
+        var due=task.Due==0?NextMinute(DateTime.Now):new DateTime(task.Due);
+        var picker=new TimePicker(due);
+        var repeat=new RepeatChoice(task);
+        body.Children.Add(picker);body.Children.Add(repeat);
         Action apply=delegate{
             notices.Remove(task);ShowAlerts();RefreshRows();Changed();Schedule();win.Close();
         };
-        Primary(body,"保存提醒",delegate{
-            DateTime clock;int n=1;
-            if(!date.SelectedDate.HasValue||!DateTime.TryParseExact(time.Text.Trim(),new[]{"H:mm","HH:mm"},CultureInfo.InvariantCulture,DateTimeStyles.None,out clock)||
-                repeat.SelectedIndex>0&&(!int.TryParse(interval.Text,out n)||n<1||n>365)){
-                MessageBox.Show(win,"请填写日期、24 小时时间和 1 至 365 的间隔。");return;
+        var error=Wrap("");error.Foreground=Danger;error.Visibility=Visibility.Collapsed;
+        body.Children.Add(error);
+        var saveAlarm=Btn("保存提醒","保存所选的本地时间",delegate{
+            int n;
+            error.Visibility=Visibility.Collapsed;
+            if(!picker.Validate())return;
+            if(!repeat.GetInterval(out n)){
+                error.Text="重复间隔应为 1 至 365 的整数";error.Visibility=Visibility.Visible;return;
             }
-            var start=date.SelectedDate.Value.Date+clock.TimeOfDay;
-            if(start<=DateTime.Now){MessageBox.Show(win,"请选择将来的提醒时间。");return;}
-            task.Due=start.Ticks;task.Snooze=task.BeforeDone=0;task.Repeat=repeat.SelectedIndex;task.Interval=n;task.MonthDay=start.Day;
+            var start=picker.Value;
+            // Changing only the time on a short month must not lose a 29th–31st anchor.
+            if(task.Repeat!=3||repeat.Mode!=3||task.MonthDay==0||start.Date!=due.Date)task.MonthDay=start.Day;
+            task.Due=start.Ticks;task.Snooze=task.BeforeDone=0;task.Repeat=repeat.Mode;task.Interval=n;
             task.Notified=false;task.Done=false;apply();
         });
-        if(task.Due!=0)ActionButton(body,"取消提醒和重复",delegate{
+        saveAlarm.IsDefault=true;saveAlarm.Background=Accent;saveAlarm.Foreground=OnAccent;
+        saveAlarm.Height=36;saveAlarm.MinWidth=106;saveAlarm.FontWeight=FontWeights.SemiBold;
+        var cancel=Btn("取消","放弃更改",win.Close);cancel.Height=36;cancel.MinWidth=64;
+        cancel.Margin=new Thickness(0,0,6,0);
+        var remove=Btn("移除提醒","同时停止重复",delegate{
             task.Due=task.Snooze=task.BeforeDone=0;task.Repeat=0;task.Notified=false;
             if(list!=null)list.Items.Refresh();apply();
         });
+        remove.Foreground=Danger;remove.HorizontalAlignment=HorizontalAlignment.Left;
+        remove.Visibility=task.Due==0?Visibility.Hidden:Visibility.Visible;
+        var footer=Line(remove,saveAlarm,cancel);footer.Margin=new Thickness(0,14,0,0);
+        body.Children.Add(footer);
     }
 }

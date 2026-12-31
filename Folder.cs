@@ -58,6 +58,9 @@ partial class DayN1b {
         var colors="paper ink muted toolbar memo border accent buttonText rim ballStart ballEnd edgeStart edgeEnd".Split(' ').Select(field).ToArray();
         if(colors.Any(c=>c==null||!Regex.IsMatch(c,@"\A[0-9a-fA-F]{6}\z")))return null;
         var result=new Skin(id,name,radius,String.Join(" ",colors,0,6),String.Join(" ",colors,6,3),String.Join(" ",colors,9,4),mark);
+        object radiusValue;
+        if(fields.TryGetValue("buttonRadius",out radiusValue)&&radiusValue is int)
+            result.ButtonRadius=Math.Max(0,Math.Min(32,(int)radiusValue));
         if(result.Mark!=null && !new Rect(0,0,80,80).Contains(result.Mark.Bounds))return null;
         if(fields.ContainsKey("illustration") && true.Equals(fields["illustration"])){
             bool sun=field("motif")=="sun";

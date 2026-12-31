@@ -12,8 +12,8 @@ using Forms = System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("DayN1b")]
 [assembly:System.Reflection.AssemblyProduct("DayN1b")]
 [assembly:System.Reflection.AssemblyCopyright("Copyright (c) 2026 uaeiii")]
-[assembly:System.Reflection.AssemblyVersion("2.5.0.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("2.5.0")]
+[assembly:System.Reflection.AssemblyVersion("2.6.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("2.6.0")]
 partial class DayN1b {
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x,int y,int w,int h,uint flags);
     [StructLayout(LayoutKind.Sequential)]
@@ -65,26 +65,9 @@ partial class DayN1b {
         return new TextBox{Text=s,Background=Brushes.Transparent,BorderThickness=new Thickness(0),
             VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(3),Foreground=Ink,CaretBrush=Ink};
     }
-    static readonly Lazy<ControlTemplate> ButtonTemplate=new Lazy<ControlTemplate>(CreateButtonTemplate);
-    static ControlTemplate CreateButtonTemplate(){
-        var box=new FrameworkElementFactory(typeof(Border),"box");
-        box.SetValue(Border.CornerRadiusProperty,new CornerRadius(7));
-        box.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Control.BackgroundProperty));
-        box.SetValue(Border.PaddingProperty,new TemplateBindingExtension(Control.PaddingProperty));
-        var content=new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Center);
-        content.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
-        box.AppendChild(content);
-        var template=new ControlTemplate(typeof(Button)){VisualTree=box};
-        var hover=new Trigger{Property=UIElement.IsMouseOverProperty,Value=true};
-        hover.Setters.Add(new Setter(UIElement.OpacityProperty,.72,"box"));
-        template.Triggers.Add(hover);
-        return template;
-    }
     static Button Btn(string title,string hint,Action action) {
-        var b=new Button{Content=title,ToolTip=hint,MinWidth=30,Height=30,Padding=new Thickness(7,0,7,0),
+        var b=new ActionControl{Content=title,ToolTip=String.IsNullOrEmpty(hint)?null:hint,MinWidth=30,Height=30,Padding=new Thickness(7,0,7,0),
             Background=Brushes.Transparent,Foreground=Muted,BorderThickness=new Thickness(0),Cursor=Cursors.Hand};
-        b.Template=ButtonTemplate.Value;
         b.Click+=delegate{action();};
         return b;
     }
@@ -185,17 +168,15 @@ partial class DayN1b {
         var stack=new StackPanel{Margin=new Thickness(22,16,22,18)};
 
         stack.Children.Add(StyleSetting(win));
-        var pin=new CheckBox{Foreground=Ink,Content="悬浮球置顶",IsChecked=data.Pin,Margin=new Thickness(0,6,0,12)};
-        var snap=new CheckBox{Foreground=Ink,Content="自动吸附",IsChecked=data.Magnet,Margin=new Thickness(0,0,0,12)};
-        var fold=new CheckBox{Foreground=Ink,Content="自动贴边（按皮肤收起）",IsChecked=data.Fold,Margin=new Thickness(0,0,0,18)};
-        pin.Click+=delegate{data.Pin=pin.IsChecked==true;SetFront(data.Pin);Changed();};
-        snap.Click+=delegate{data.Magnet=snap.IsChecked==true;Changed();};
-        fold.Click+=delegate{data.Fold=fold.IsChecked==true;Changed();};
-        stack.Children.Add(pin);stack.Children.Add(snap);stack.Children.Add(fold);
-        var play=new CheckBox{Foreground=Ink,Content="插画皮肤动画",IsChecked=data.PetMotion,
-            ToolTip="单独控制彩色插画皮肤的动画，不更改 Windows 设置",Margin=new Thickness(0,0,0,14)};
-        play.Click+=delegate{data.PetMotion=play.IsChecked==true;face.EnableLife(data.PetMotion);if(cheer!=null)cheer.SetLoop(data.PetMotion);Changed();};
-        if(Skins.Any(option=>option.Animation!=null)||skin.Art!=null)stack.Children.Add(play);
+        Toggle(stack,"悬浮球置顶",data.Pin,value=>{data.Pin=value;SetFront(value);Changed();});
+        Toggle(stack,"自动吸附",data.Magnet,value=>{data.Magnet=value;Changed();});
+        Toggle(stack,"自动贴边（按皮肤收起）",data.Fold,value=>{data.Fold=value;Changed();});
+        if(Skins.Any(option=>option.Animation!=null)||skin.Art!=null){
+            var play=Toggle(stack,"插画皮肤动画",data.PetMotion,value=>{
+                data.PetMotion=value;face.EnableLife(value);if(cheer!=null)cheer.SetLoop(value);Changed();
+            });
+            play.ToolTip="单独控制彩色插画皮肤的动画，不更改 Windows 设置";
+        }
         BallOptions(win,stack);
         stack.Children.Add(Label("唤出清单的全局快捷键",13));
         bool recording=false;
@@ -362,7 +343,7 @@ partial class DayN1b {
         menu.Items.Add("临时便签",null,delegate{Scratch();});
         menu.Items.Add("专注与番茄钟",null,delegate{FocusPanel();});
         menu.Items.Add("回收站",null,delegate{if(!dialog)OpenTrash();});
-        menu.Items.Add("DayN1b 2.5.0 · 许可证",null,delegate{
+        menu.Items.Add("DayN1b 2.6.0 · 许可证",null,delegate{
             var viewer=new Window{Title="DayN1b · MITNC-1.0",Width=680,Height=510,WindowStartupLocation=WindowStartupLocation.CenterScreen};
             viewer.Content=new TextBox{Text=LicenseText(),IsReadOnly=true,TextWrapping=TextWrapping.Wrap,
                 Padding=new Thickness(16),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,FontSize=14};

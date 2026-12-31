@@ -88,7 +88,7 @@ partial class DayN1b {
     }
     // One editor per visible row. The list recycles editors as the user scrolls.
     public sealed class TaskRow : Border {
-        readonly CheckBox check=new CheckBox{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(3,0,5,0)};
+        readonly CheckBox check=new CheckBox{Template=TemplateFor("TaskCheck"),Cursor=Cursors.Hand,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(1,0,4,0)};
         readonly TextBox edit=Field("");
         readonly Button delete,more;
         readonly TextBlock details=Label("",11);
@@ -96,6 +96,7 @@ partial class DayN1b {
         DayN1b Owner { get {return (DayN1b)Tag;} }
 
         public TaskRow(){
+            System.Windows.Automation.AutomationProperties.SetName(check,"标记完成");
             BorderBrush=Mist;BorderThickness=new Thickness(0,0,0,1);
             edit.TextWrapping=TextWrapping.Wrap;
             delete=Btn("×","删除待办",delegate{if(item!=null)Owner.Delete(item);});

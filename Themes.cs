@@ -9,6 +9,7 @@ partial class DayN1b {
     sealed class Skin {
         public readonly string Id,Name;
         public readonly int Radius;
+        public int ButtonRadius=8;
         public readonly SolidColorBrush Paper,Ink,Muted,Accent,OnAccent,Mist,Memo,Line,Rim;
         public readonly Color Start,End,StripA,StripB;
         public LinearGradientBrush Orb;
@@ -81,6 +82,12 @@ partial class DayN1b {
         panel.Resources["CardRadius"]=new CornerRadius(skin.Radius);
         panel.Resources["FieldRadius"]=new CornerRadius(Math.Min(10,skin.Radius));
         panel.Resources["TabRadius"]=new CornerRadius(Math.Min(7,skin.Radius));
+        Application.Current.Resources["ButtonRadius"]=new CornerRadius(skin.ButtonRadius);
+        var palette=Application.Current.Resources;
+        palette["SwitchTrack"]=skin.Dark?Brushes.DimGray:Brushes.Silver;
+        palette["Accent"]=skin.Accent;palette["OnAccent"]=skin.OnAccent;
+        palette["Muted"]=skin.Muted;palette["Ink"]=skin.Ink;
+        palette["Paper"]=skin.Paper;palette["Outline"]=skin.Line;palette["Mist"]=skin.Mist;
         face.SetStyle(skin);face.EnableLife(data.PetMotion);
         ApplyArtwork();
         if(ball!=null){ball.Background=skin.Orb;ball.BorderBrush=skin.Rim;}

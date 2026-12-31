@@ -86,7 +86,7 @@ partial class DayN1b {
         focusButton.Margin=new Thickness(4,0,0,0);return focusButton;
     }
     static CheckBox Toggle(Panel box,string title,bool value,Action<bool> change){
-        var c=new CheckBox{Content=title,IsChecked=value,Foreground=Ink,Margin=new Thickness(0,4,0,10)};
+        var c=new OptionToggle{Content=title,IsChecked=value,Margin=new Thickness(0,4,0,10)};
         c.Click+=delegate{change(c.IsChecked==true);};box.Children.Add(c);return c;
     }
     void BallOptions(Window win,StackPanel body){
@@ -104,7 +104,7 @@ partial class DayN1b {
         });
         var text=Caption(data.Size+" px",13,Accent,true);
         body.Children.Add(Line(Label("悬浮球大小",13),text));
-        var size=new Slider{Minimum=56,Maximum=144,Value=data.Size,TickFrequency=4,IsSnapToTickEnabled=true,
+        var size=new Slider{Template=TemplateFor("SizeSlider"),Minimum=56,Maximum=144,Value=data.Size,TickFrequency=4,IsSnapToTickEnabled=true,
             Margin=new Thickness(0,5,0,12),SmallChange=4,LargeChange=8};
         size.ValueChanged+=delegate{SetSize((int)size.Value,true);text.Text=data.Size+" px";};
         size.ToolTip="默认 80，贴边状态同步缩放";body.Children.Add(size);
